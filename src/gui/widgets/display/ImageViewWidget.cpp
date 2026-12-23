@@ -83,6 +83,7 @@ ImageViewWidget::ImageViewWidget(QWidget *parent)
     setupColorScalePlot();
 
     connect(Theme::instance(), &Theme::themeChanged, this, &ImageViewWidget::applyTheme);
+    setFocusPolicy(Qt::StrongFocus);
 }
 
 ImageViewWidget::~ImageViewWidget() = default;
@@ -553,6 +554,12 @@ void ImageViewWidget::updateCursorReadout(const QPoint &widgetPos)
 
 void ImageViewWidget::keyPressEvent(QKeyEvent *event)
 {
+    if (event->key() == Qt::Key_Space && !event->isAutoRepeat()) {
+        resetZoomToFit();
+        event->accept();
+        return;
+    }
+
     if (!m_imageValid || m_originalImage.isNull()) {
         QWidget::keyPressEvent(event);
         return;
@@ -746,7 +753,14 @@ void ImageViewWidget::onResizeTimeout()
 bool ImageViewWidget::eventFilter(QObject *obj, QEvent *event)
 {
     if (obj == m_plot) {
-        if (event->type() == QEvent::MouseButtonPress) {
+        if (event->type() == QEvent::KeyPress) {
+            auto *ke = static_cast<QKeyEvent *>(event);
+            if (ke->key() == Qt::Key_Space && !ke->isAutoRepeat()) {
+                resetZoomToFit();
+                ke->accept();
+                return true;
+            }
+        } else if (event->type() == QEvent::MouseButtonPress) {
             auto *me = static_cast<QMouseEvent *>(event);
             if (me->button() == Qt::LeftButton) {
                 if (me->modifiers() & Qt::ControlModifier) {

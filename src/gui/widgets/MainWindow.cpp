@@ -12,11 +12,13 @@
 #include "dialogs/CalibrationDialog.h"
 #include "dialogs/DespikeDialog.h"
 #include "dialogs/ScaleControlDialog.h"
+#include "dialogs/AxisDialog.h"
 #include "dialogs/DisplayStyleDialog.h"
 #include "dialogs/CameraConfigDialog.h"
 #include "../services/AppSettings.h"
 #include "../services/FileNaming.h"
 #include "../services/PostProcess.h"
+#include "../services/SpectrumCsvExporter.h"
 #include "../workers/FileSaverWorker.h"
 #include "../workers/FileLoaderWorker.h"
 #include "formats/SaveTypes.h"
@@ -102,7 +104,8 @@ MainWindow::MainWindow(QWidget *parent)
 
     m_imageViewWidget = new ImageViewWidget(this);
     m_spectrumViewWidget = new LineViewWidget(this);
-    m_spectrumViewWidget->setXAxisLabel("X (pixels)");
+    m_spectrumViewWidget->setXAxisLabel(
+        AxisCalibration::axisLabel(AxisCalibration::Unit::Index));
     m_spectrumViewWidget->setYAxisLabel("Intensity");
     m_imageViewWidget->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
     m_spectrumViewWidget->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
@@ -211,6 +214,10 @@ MainWindow::MainWindow(QWidget *parent)
                 }
             });
 
+    m_axisDialog = new AxisDialog(this);
+    connect(m_axisDialog, &AxisDialog::calibrationApplied,
+            this, &MainWindow::applySpectrumAxisCalibration);
+
     m_displayStyleDialog = new DisplayStyleDialog(this);
     m_displayStyleDialog->setImageColorMap(0);
     m_displayStyleDialog->setSpectrumLineStyle(0);
@@ -293,6 +300,10 @@ MainWindow::MainWindow(QWidget *parent)
             this, &MainWindow::on_actionSaveFrameAs_triggered);
     connect(ui->menuActionSaveFrame, &QAction::triggered,
             this, &MainWindow::on_actionSaveFrame_triggered);
+    connect(ui->menuActionSaveSpectrumAs, &QAction::triggered,
+            this, &MainWindow::on_actionSaveSpectrumAs_triggered);
+    connect(ui->menuActionSaveSpectrum, &QAction::triggered,
+            this, &MainWindow::on_actionSaveSpectrum_triggered);
     connect(ui->menuActionAutoSaveToggle, &QAction::triggered,
             this, &MainWindow::on_actionAutoSaveToggle_triggered);
     connect(ui->menuActionChangeAutoSaveDir, &QAction::triggered,
@@ -342,6 +353,9 @@ MainWindow::MainWindow(QWidget *parent)
 
     connect(ui->menuActionScale, &QAction::triggered,
             this, &MainWindow::on_scale_triggered);
+
+    connect(ui->menuActionAxis, &QAction::triggered,
+            this, &MainWindow::on_axis_triggered);
 
     connect(ui->menuActionDisplayStyle, &QAction::triggered,
             this, &MainWindow::on_display_style_triggered);
@@ -433,6 +447,28 @@ void MainWindow::saveFrameToFile(const QString &filePath)
     }, Qt::QueuedConnection);
 }
 
+void MainWindow::saveSpectrumToFile(const QString &filePath)
+{
+    if (!m_currentFrame.isValid() || m_currentFrame.image.height() != 1
+        || !m_spectrumViewWidget || !m_spectrumViewWidget->hasData()) {
+        QMessageBox::warning(this, tr("No Spectrum"),
+            tr("No spectrum available to save. Switch to the spectrum view first."));
+        return;
+    }
+
+    const QVector<double> x = m_spectrumViewWidget->xData();
+    const QVector<double> y = m_spectrumViewWidget->yData();
+    QString error;
+    if (!SpectrumCsvExporter::write(
+            filePath, x, y,
+            AxisCalibration::unitName(m_spectrumAxisCalibration.unit()), &error)) {
+        QMessageBox::warning(this, tr("Save Spectrum Failed"),
+            tr("Failed to save spectrum:\n%1").arg(error));
+        return;
+    }
+    showStatusMessage(tr("Saved spectrum: %1").arg(filePath), 10000);
+}
+
 void MainWindow::on_actionSaveFrameAs_triggered()
 {
     if (!m_currentFrame.isValid()) {
@@ -498,6 +534,60 @@ void MainWindow::on_actionSaveFrame_triggered()
     const QString filePath = QDir(saveDir).filePath(fileName);
 
     saveFrameToFile(filePath);
+}
+
+void MainWindow::on_actionSaveSpectrumAs_triggered()
+{
+    if (!m_currentFrame.isValid() || m_currentFrame.image.height() != 1
+        || !m_spectrumViewWidget || !m_spectrumViewWidget->hasData()) {
+        QMessageBox::warning(this, tr("No Spectrum"),
+            tr("No spectrum available to save. Switch to the spectrum view first."));
+        return;
+    }
+
+    QString saveDir = AppSettings::lastSaveAsDirectory();
+    if (saveDir.isEmpty() || !QDir(saveDir).exists()) {
+        saveDir = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
+    }
+
+    QFileDialog dialog(this, tr("Save Spectrum As"), saveDir);
+    dialog.setAcceptMode(QFileDialog::AcceptSave);
+    dialog.setFileMode(QFileDialog::AnyFile);
+    dialog.setNameFilter(QStringLiteral("CSV File (*.csv)"));
+    dialog.setDefaultSuffix(QStringLiteral("csv"));
+    dialog.selectFile(FileNaming::spectrumFileName(AppSettings::filenamePrefix(),
+                                                   AppSettings::filenameSuffix(),
+                                                   QDateTime::currentDateTime()));
+
+    if (!dialog.exec() || dialog.selectedFiles().isEmpty()) {
+        return;
+    }
+
+    const QString filePath = dialog.selectedFiles().first();
+    AppSettings::setLastSaveAsDirectory(QFileInfo(filePath).absoluteDir().absolutePath());
+    saveSpectrumToFile(filePath);
+}
+
+void MainWindow::on_actionSaveSpectrum_triggered()
+{
+    if (!m_currentFrame.isValid() || m_currentFrame.image.height() != 1
+        || !m_spectrumViewWidget || !m_spectrumViewWidget->hasData()) {
+        QMessageBox::warning(this, tr("No Spectrum"),
+            tr("No spectrum available to save. Switch to the spectrum view first."));
+        return;
+    }
+
+    const QString saveDir = AppSettings::autoSaveDirectory();
+    if (saveDir.isEmpty()) {
+        QMessageBox::warning(this, tr("No Save Directory"),
+            tr("Please set an auto-save directory first."));
+        return;
+    }
+
+    const QString fileName = FileNaming::spectrumFileName(
+        AppSettings::filenamePrefix(), AppSettings::filenameSuffix(),
+        QDateTime::currentDateTime());
+    saveSpectrumToFile(QDir(saveDir).filePath(fileName));
 }
 
 void MainWindow::on_actionAutoSaveToggle_triggered(bool checked)
@@ -1214,6 +1304,45 @@ void MainWindow::on_scale_triggered()
         m_scaleDialog->raise();
         m_scaleDialog->activateWindow();
     }
+}
+
+void MainWindow::on_axis_triggered()
+{
+    if (m_axisDialog) {
+        m_axisDialog->show();
+        m_axisDialog->raise();
+        m_axisDialog->activateWindow();
+    }
+}
+
+void MainWindow::applySpectrumAxisCalibration(const AxisCalibration &calibration)
+{
+    if (!m_spectrumViewWidget) {
+        return;
+    }
+
+    m_spectrumAxisCalibration = calibration;
+    if (calibration.unit() == AxisCalibration::Unit::Index) {
+        m_spectrumViewWidget->setXAxisMapping(LineViewWidget::XAxisMapping());
+    } else {
+        m_spectrumViewWidget->setXAxisMapping(
+            [calibration](double index) {
+                return calibration.mapIndex(index);
+            });
+    }
+    m_spectrumViewWidget->setXAxisLabel(AxisCalibration::axisLabel(calibration.unit()));
+
+    // 手动 X 范围是用旧单位填的数值，换单位后继续沿用只会把曲线挤出画面，
+    // 所以回到自动范围；Scale 对话框里的模式下拉框要同步过去。
+    if (m_spectrumViewWidget->xAxisRangeMode() == LineViewWidget::AxisRangeMode::Manual) {
+        m_spectrumViewWidget->setXAxisRangeMode(LineViewWidget::AxisRangeMode::Auto);
+        if (m_scaleDialog) {
+            m_scaleDialog->setSpectrumXRangeMode(0);
+        }
+    }
+    m_spectrumViewWidget->resetZoom();
+    showStatusMessage(
+        tr("Spectrum X axis: %1").arg(AxisCalibration::unitName(calibration.unit())));
 }
 
 void MainWindow::on_display_style_triggered()
@@ -2144,11 +2273,15 @@ void MainWindow::switchView(int height)
         ui->menuActionDespike->setEnabled(true);
         ui->menuActionDespikeSettings->setEnabled(true);
         ui->menuActionHistogram->setEnabled(imageViewActive);
+        ui->menuActionSaveSpectrum->setEnabled(!imageViewActive);
+        ui->menuActionSaveSpectrumAs->setEnabled(!imageViewActive);
         return;
     }
     if (imageViewActive != m_imageViewActive) {
         m_imageViewActive = imageViewActive;
         ui->menuActionHistogram->setEnabled(imageViewActive);
+        ui->menuActionSaveSpectrum->setEnabled(!imageViewActive);
+        ui->menuActionSaveSpectrumAs->setEnabled(!imageViewActive);
     }
 }
 

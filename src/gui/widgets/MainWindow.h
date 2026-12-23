@@ -13,6 +13,7 @@
 #include "../workers/FileLoaderWorker.h"
 #include "Calibration.h"
 #include "../services/PostProcess.h"
+#include "../services/AxisCalibration.h"
 
 class MainWindowUi;
 class CameraConfigDialog;
@@ -21,6 +22,7 @@ class LineViewWidget;
 class ProfileWindow;
 class HistogramWindow;
 class ScaleControlDialog;
+class AxisDialog;
 class DisplayStyleDialog;
 class CalibrationDialog;
 class DespikeDialog;
@@ -41,6 +43,8 @@ protected:
 private slots:
     void on_actionSaveFrameAs_triggered();
     void on_actionSaveFrame_triggered();
+    void on_actionSaveSpectrumAs_triggered();
+    void on_actionSaveSpectrum_triggered();
     void on_actionAutoSaveToggle_triggered(bool checked);
     void on_actionChangeAutoSaveDir_triggered();
     void on_actionConfig_triggered();
@@ -52,6 +56,7 @@ private slots:
     void onFrameLoadFailed(const QString &error, const QString &filePath);
 
     void on_scale_triggered();
+    void on_axis_triggered();
 
     void on_showAxes_triggered(bool checked);
     void on_display_style_triggered();
@@ -94,6 +99,8 @@ private slots:
     //! 组装 SaveRequest 并交给 FileSaverWorker。做成槽是为了让集成测试能
     //! 直接保存到临时路径，验证去尖峰结果确实进了文件
     void saveFrameToFile(const QString &filePath);
+    //! 把当前光谱视图显示的 (x, intensity) 写成 CSV
+    void saveSpectrumToFile(const QString &filePath);
     //! 把内存里（或从文件加载的）校准参考帧另存到 @p filePath。同样做成槽，
     //! 方便测试绕过文件对话框直接验证写盘内容
     void saveReferenceFrameToFile(int kind, const QString &filePath);
@@ -115,6 +122,7 @@ private:
     void syncThemeMenu();
     void updateToolbarState();
     void updateDisplay(const ImageData &frame, bool force = false);
+    void applySpectrumAxisCalibration(const AxisCalibration &calibration);
     //! 从去尖峰之前的帧重建当前帧：去尖峰 → 软件垂直合并 → 更新显示
     void rebuildDespikeAndBinning(bool forceDisplay = false);
     //! 去尖峰真正生效的 1-based 闭区间；endRow 为 -1 表示到最后一行
@@ -181,6 +189,7 @@ private:
     HistogramWindow *m_histogramWindow = nullptr;
     DespikeDialog *m_despikeDialog = nullptr;
     ScaleControlDialog *m_scaleDialog = nullptr;
+    AxisDialog *m_axisDialog = nullptr;
     DisplayStyleDialog *m_displayStyleDialog = nullptr;
     CalibrationDialog *m_calibrationDialog = nullptr;
 
@@ -246,6 +255,8 @@ private:
     QShortcut *shortcutBurst = nullptr;
     ImageViewWidget *m_imageViewWidget;
     LineViewWidget *m_spectrumViewWidget;
+    //! 当前应用到光谱视图的横轴标定；Index 表示使用原始索引
+    AxisCalibration m_spectrumAxisCalibration;
 };
 
 

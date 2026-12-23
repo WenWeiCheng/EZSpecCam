@@ -53,16 +53,19 @@ gui/
 │       ├── CalibrationDialog
 │       ├── DespikeDialog
 │       ├── RowRangeDialog
+│       ├── AxisDialog
 │       ├── ScaleControlDialog
 │       └── DisplayStyleDialog
 ├── services/                   # No QtWidgets; unit-testable
 │   ├── AppSettings             # ONLY place with application QSettings keys
+│   ├── AxisCalibration         # Spectrum index -> wavenumber/wavelength polynomial fit + CSV
 │   ├── FileNaming              # Frame/reference file-name builders
 │   ├── HistogramBinner         # Binning + overexposure count
 │   ├── HistoryCsvExporter      # Telemetry history CSV writer
 │   ├── ImageStatistics         # min/max/avg/stddev for image or spectrum
 │   ├── ParameterHistoryStore   # Sliding-window telemetry model
-│   └── PostProcess             # vertical binning, dark calibration, despike
+│   ├── PostProcess             # vertical binning, dark calibration, despike
+│   └── SpectrumCsvExporter     # CSV writer for the displayed spectrum (x + intensity)
 └── workers/                    # File loader/saver worker objects
 ```
 
@@ -118,6 +121,7 @@ gui/
 | Camera / Data / Plugins dialog | `widgets/dialogs/CameraConfigDialog.cpp` |
 | Frame rendering | `widgets/display/ImageViewWidget.cpp` |
 | Curve plots (spectrum / profile) | `widgets/display/LineViewWidget.cpp` |
+| Spectrum X axis calibration (View -> Axis) | `services/AxisCalibration.cpp`, `widgets/dialogs/AxisDialog.cpp` |
 | Telemetry history (record + plot + CSV) | `services/ParameterHistoryStore.cpp`, `widgets/display/ParameterHistoryWindow.cpp` |
 | Histogram + overexposure count | `services/HistogramBinner.cpp`, `widgets/display/HistogramWindow.cpp` |
 | Image/spectrum statistics | `services/ImageStatistics.cpp`, `widgets/display/StatisticsDialog.cpp` |

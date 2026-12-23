@@ -135,10 +135,14 @@ set(EZSPECCAM_GUI_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/src/gui/services/ParameterHistoryStore.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/gui/services/AppSettings.h
     ${CMAKE_CURRENT_SOURCE_DIR}/src/gui/services/AppSettings.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/gui/services/AxisCalibration.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/gui/services/AxisCalibration.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/gui/services/FileNaming.h
     ${CMAKE_CURRENT_SOURCE_DIR}/src/gui/services/FileNaming.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/gui/services/HistoryCsvExporter.h
     ${CMAKE_CURRENT_SOURCE_DIR}/src/gui/services/HistoryCsvExporter.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/gui/services/SpectrumCsvExporter.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/gui/services/SpectrumCsvExporter.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/gui/services/HistogramBinner.h
     ${CMAKE_CURRENT_SOURCE_DIR}/src/gui/services/HistogramBinner.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/gui/services/ImageStatistics.h
@@ -176,6 +180,8 @@ set(EZSPECCAM_GUI_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/src/gui/widgets/dialogs/CalibrationDialog.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/gui/widgets/dialogs/ScaleControlDialog.h
     ${CMAKE_CURRENT_SOURCE_DIR}/src/gui/widgets/dialogs/ScaleControlDialog.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/gui/widgets/dialogs/AxisDialog.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/gui/widgets/dialogs/AxisDialog.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/gui/widgets/dialogs/DespikeDialog.h
     ${CMAKE_CURRENT_SOURCE_DIR}/src/gui/widgets/dialogs/DespikeDialog.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/gui/widgets/dialogs/DisplayStyleDialog.h

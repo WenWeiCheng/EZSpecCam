@@ -1,0 +1,560 @@
+#include "AxisDialog.h"
+
+#include <QComboBox>
+#include <QFileDialog>
+#include <QFileInfo>
+#include <QFormLayout>
+#include <QGroupBox>
+#include <QHBoxLayout>
+#include <QHeaderView>
+#include <QLabel>
+#include <QMessageBox>
+#include <QPushButton>
+#include <QSpinBox>
+#include <QTableWidget>
+#include <QTableWidgetItem>
+#include <QVBoxLayout>
+
+#include <algorithm>
+#include <cmath>
+#include <set>
+
+#include "../../services/AppSettings.h"
+#include "../../widgets/display/LineViewWidget.h"
+
+namespace
+{
+
+QString cellText(const QTableWidget *table, int row, int column)
+{
+    const QTableWidgetItem *item = table->item(row, column);
+    return item ? item->text().trimmed() : QString();
+}
+
+} // namespace
+
+AxisDialog::AxisDialog(QWidget *parent)
+    : QDialog(parent)
+{
+    setWindowTitle(QStringLiteral("Axis"));
+    setModal(false);
+    setMinimumWidth(560);
+    resize(700, 760);
+
+    setupUi();
+    updateUnitUi();
+    updatePreview();
+}
+
+AxisDialog::~AxisDialog()
+{
+}
+
+void AxisDialog::setupUi()
+{
+    QVBoxLayout *mainLayout = new QVBoxLayout(this);
+
+    QGroupBox *axisGroup = new QGroupBox(QStringLiteral("X Axis"), this);
+    QFormLayout *axisLayout = new QFormLayout(axisGroup);
+
+    m_unitCombo = new QComboBox(axisGroup);
+    m_unitCombo->setObjectName(QStringLiteral("xAxisUnitCombo"));
+    m_unitCombo->addItem(AxisCalibration::unitName(AxisCalibration::Unit::Index),
+                         static_cast<int>(AxisCalibration::Unit::Index));
+    m_unitCombo->addItem(AxisCalibration::unitName(AxisCalibration::Unit::Wavenumber),
+                         static_cast<int>(AxisCalibration::Unit::Wavenumber));
+    m_unitCombo->addItem(AxisCalibration::unitName(AxisCalibration::Unit::Wavelength),
+                         static_cast<int>(AxisCalibration::Unit::Wavelength));
+    axisLayout->addRow(QStringLiteral("Unit:"), m_unitCombo);
+
+    m_degreeSpin = new QSpinBox(axisGroup);
+    m_degreeSpin->setObjectName(QStringLiteral("polynomialDegreeSpin"));
+    m_degreeSpin->setRange(1, AxisCalibration::kMaxDegree);
+    m_degreeSpin->setValue(2);
+    m_degreeSpin->setToolTip(QStringLiteral("Degree of the least-squares polynomial"));
+    axisLayout->addRow(QStringLiteral("Polynomial Degree:"), m_degreeSpin);
+
+    mainLayout->addWidget(axisGroup);
+
+    m_calibrationGroup = new QGroupBox(QStringLiteral("Calibration Points"), this);
+    QVBoxLayout *calibrationLayout = new QVBoxLayout(m_calibrationGroup);
+
+    m_table = new QTableWidget(0, 2, m_calibrationGroup);
+    m_table->setObjectName(QStringLiteral("axisCalibrationTable"));
+    m_table->setHorizontalHeaderLabels(
+        QStringList{QStringLiteral("Index"),
+                    AxisCalibration::valueName(AxisCalibration::Unit::Wavelength)});
+    m_table->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
+    m_table->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);
+    m_table->setSelectionBehavior(QAbstractItemView::SelectRows);
+    m_table->setSelectionMode(QAbstractItemView::ExtendedSelection);
+    calibrationLayout->addWidget(m_table);
+
+    setupPreview();
+    calibrationLayout->addWidget(m_preview);
+
+    m_hintLabel = new QLabel(
+        QStringLiteral("At least %1 points are required. The polynomial degree must be "
+                       "less than the number of points.")
+            .arg(AxisCalibration::kMinPoints),
+        m_calibrationGroup);
+    m_hintLabel->setObjectName(QStringLiteral("axisHintLabel"));
+    m_hintLabel->setWordWrap(true);
+    calibrationLayout->addWidget(m_hintLabel);
+
+    QHBoxLayout *tableButtons = new QHBoxLayout();
+    m_addRowButton = new QPushButton(QStringLiteral("Add Row"), m_calibrationGroup);
+    m_addRowButton->setObjectName(QStringLiteral("addAxisRowButton"));
+    m_removeRowButton = new QPushButton(QStringLiteral("Remove Row"), m_calibrationGroup);
+    m_removeRowButton->setObjectName(QStringLiteral("removeAxisRowButton"));
+    m_importButton = new QPushButton(QStringLiteral("Import CSV..."), m_calibrationGroup);
+    m_importButton->setObjectName(QStringLiteral("importAxisCsvButton"));
+    m_exportButton = new QPushButton(QStringLiteral("Export CSV..."), m_calibrationGroup);
+    m_exportButton->setObjectName(QStringLiteral("exportAxisCsvButton"));
+    tableButtons->addWidget(m_addRowButton);
+    tableButtons->addWidget(m_removeRowButton);
+    tableButtons->addStretch();
+    tableButtons->addWidget(m_importButton);
+    tableButtons->addWidget(m_exportButton);
+    calibrationLayout->addLayout(tableButtons);
+
+    mainLayout->addWidget(m_calibrationGroup);
+
+    QHBoxLayout *buttonLayout = new QHBoxLayout();
+    buttonLayout->addStretch();
+    m_okButton = new QPushButton(QStringLiteral("OK"), this);
+    m_okButton->setObjectName(QStringLiteral("axisOkButton"));
+    m_applyButton = new QPushButton(QStringLiteral("Apply"), this);
+    m_applyButton->setObjectName(QStringLiteral("axisApplyButton"));
+    m_cancelButton = new QPushButton(QStringLiteral("Cancel"), this);
+    m_cancelButton->setObjectName(QStringLiteral("axisCancelButton"));
+    buttonLayout->addWidget(m_okButton);
+    buttonLayout->addWidget(m_applyButton);
+    buttonLayout->addWidget(m_cancelButton);
+    mainLayout->addLayout(buttonLayout);
+
+    connect(m_unitCombo, QOverload<int>::of(&QComboBox::currentIndexChanged),
+            this, &AxisDialog::onUnitChanged);
+    connect(m_addRowButton, &QPushButton::clicked, this, &AxisDialog::onAddRow);
+    connect(m_removeRowButton, &QPushButton::clicked, this, &AxisDialog::onRemoveRow);
+    connect(m_importButton, &QPushButton::clicked, this, &AxisDialog::onImportCsv);
+    connect(m_exportButton, &QPushButton::clicked, this, &AxisDialog::onExportCsv);
+    connect(m_okButton, &QPushButton::clicked, this, &AxisDialog::onOk);
+    connect(m_applyButton, &QPushButton::clicked, this, &AxisDialog::onApply);
+    connect(m_cancelButton, &QPushButton::clicked, this, &QDialog::reject);
+    connect(m_table, &QTableWidget::itemChanged, this, [this](QTableWidgetItem *) {
+        updatePreview();
+    });
+    connect(m_degreeSpin, QOverload<int>::of(&QSpinBox::valueChanged),
+            this, [this](int) { updatePreview(); });
+}
+
+void AxisDialog::setupPreview()
+{
+    m_preview = new LineViewWidget(m_calibrationGroup);
+    m_preview->setObjectName(QStringLiteral("axisCalibrationPreview"));
+    m_preview->setMinimumHeight(240);
+    m_preview->setXAxisLabel(QStringLiteral("Index"));
+    m_preview->setYAxisLabel(
+        AxisCalibration::valueName(AxisCalibration::Unit::Wavelength));
+}
+
+void AxisDialog::updatePreview()
+{
+    if (!m_preview)
+    {
+        return;
+    }
+
+    const bool needsCalibration = m_unit != AxisCalibration::Unit::Index;
+    m_preview->setVisible(needsCalibration);
+    m_preview->setYAxisLabel(AxisCalibration::valueName(m_unit));
+
+    if (!needsCalibration)
+    {
+        m_preview->clearScatterData();
+        m_preview->clearData();
+        return;
+    }
+
+    QString error;
+    const QVector<AxisCalibration::Point> points = tablePoints(&error);
+    if (!error.isEmpty())
+    {
+        m_preview->clearScatterData();
+        m_preview->clearData();
+        m_hintLabel->setText(error);
+        return;
+    }
+    if (points.isEmpty())
+    {
+        m_preview->clearScatterData();
+        m_preview->clearData();
+        m_hintLabel->setText(
+            QStringLiteral("At least %1 points are required. The polynomial degree must be "
+                           "less than the number of points.")
+                .arg(AxisCalibration::kMinPoints));
+        return;
+    }
+
+    QVector<AxisCalibration::Point> sortedPoints = points;
+    std::sort(sortedPoints.begin(), sortedPoints.end(),
+              [](const AxisCalibration::Point &a, const AxisCalibration::Point &b) {
+                  return a.index < b.index;
+              });
+
+    QVector<double> pointX;
+    QVector<double> pointY;
+    pointX.reserve(sortedPoints.size());
+    pointY.reserve(sortedPoints.size());
+    double minIndex = sortedPoints.first().index;
+    double maxIndex = sortedPoints.first().index;
+    for (const AxisCalibration::Point &point : sortedPoints)
+    {
+        pointX.append(point.index);
+        pointY.append(point.value);
+        minIndex = std::min(minIndex, point.index);
+        maxIndex = std::max(maxIndex, point.index);
+    }
+
+    AxisCalibration preview;
+    if (sortedPoints.size() < AxisCalibration::kMinPoints)
+    {
+        m_hintLabel->setText(
+            QStringLiteral("%1 point(s) entered; at least %2 are required.")
+                .arg(sortedPoints.size())
+                .arg(AxisCalibration::kMinPoints));
+        m_preview->clearScatterData();
+        m_preview->setLineStyle(LineViewWidget::LineStyle::Points);
+        m_preview->setData(pointX, pointY);
+        return;
+    }
+
+    if (!preview.fit(m_unit, points, m_degreeSpin->value(), &error))
+    {
+        m_hintLabel->setText(error);
+        m_preview->clearScatterData();
+        m_preview->setLineStyle(LineViewWidget::LineStyle::Points);
+        m_preview->setData(pointX, pointY);
+        return;
+    }
+
+    const int samples = 200;
+    QVector<double> curveX;
+    QVector<double> curveY;
+    curveX.reserve(samples + 1);
+    curveY.reserve(samples + 1);
+    const double span = maxIndex - minIndex;
+    for (int i = 0; i <= samples; ++i)
+    {
+        const double index = span > 0.0
+            ? minIndex + span * static_cast<double>(i) / samples
+            : minIndex;
+        curveX.append(index);
+        curveY.append(preview.mapIndex(index));
+    }
+
+    m_preview->setLineStyle(LineViewWidget::LineStyle::Line);
+    m_preview->setData(curveX, curveY);
+    m_preview->setScatterData(pointX, pointY);
+
+    double sumSquared = 0.0;
+    for (const AxisCalibration::Point &point : sortedPoints)
+    {
+        const double residual = preview.mapIndex(point.index) - point.value;
+        sumSquared += residual * residual;
+    }
+    const double rms = std::sqrt(sumSquared / sortedPoints.size());
+    m_hintLabel->setText(
+        QStringLiteral("Degree %1 fit: RMS residual %2. "
+                       "Use the preview to compare polynomial degrees.")
+            .arg(m_degreeSpin->value())
+            .arg(rms, 0, 'g', 6));
+}
+
+AxisDialog::Dataset &AxisDialog::datasetFor(AxisCalibration::Unit unit)
+{
+    if (unit == AxisCalibration::Unit::Wavenumber)
+    {
+        return m_wavenumberDataset;
+    }
+    return m_wavelengthDataset;
+}
+
+void AxisDialog::onUnitChanged(int index)
+{
+    const AxisCalibration::Unit newUnit = static_cast<AxisCalibration::Unit>(
+        m_unitCombo->itemData(index).toInt());
+    if (newUnit == m_unit)
+    {
+        return;
+    }
+
+    if (m_unit != AxisCalibration::Unit::Index)
+    {
+        QString error;
+        const QVector<AxisCalibration::Point> points = tablePoints(&error);
+        if (!error.isEmpty())
+        {
+            QMessageBox::warning(this, QStringLiteral("Invalid Calibration"), error);
+            m_unitCombo->blockSignals(true);
+            const int previousIndex = m_unitCombo->findData(static_cast<int>(m_unit));
+            m_unitCombo->setCurrentIndex(previousIndex);
+            m_unitCombo->blockSignals(false);
+            return;
+        }
+        Dataset &previous = datasetFor(m_unit);
+        previous.points = points;
+        previous.degree = m_degreeSpin->value();
+    }
+
+    m_unit = newUnit;
+    loadCurrentDataset();
+    updateUnitUi();
+    updatePreview();
+}
+
+void AxisDialog::updateUnitUi()
+{
+    const bool needsCalibration = m_unit != AxisCalibration::Unit::Index;
+    m_calibrationGroup->setEnabled(needsCalibration);
+    m_degreeSpin->setEnabled(needsCalibration);
+    m_table->setHorizontalHeaderLabels(
+        QStringList{QStringLiteral("Index"), AxisCalibration::valueName(m_unit)});
+    m_importButton->setEnabled(needsCalibration);
+    m_exportButton->setEnabled(needsCalibration);
+    m_addRowButton->setEnabled(needsCalibration);
+    m_removeRowButton->setEnabled(needsCalibration);
+    if (m_preview)
+    {
+        m_preview->setVisible(needsCalibration);
+    }
+}
+
+void AxisDialog::storeCurrentDataset()
+{
+    if (m_unit == AxisCalibration::Unit::Index)
+    {
+        return;
+    }
+    Dataset &dataset = datasetFor(m_unit);
+    dataset.degree = m_degreeSpin->value();
+    QString error;
+    const QVector<AxisCalibration::Point> points = tablePoints(&error);
+    if (error.isEmpty())
+    {
+        dataset.points = points;
+    }
+}
+
+void AxisDialog::loadCurrentDataset()
+{
+    m_table->blockSignals(true);
+    if (m_unit == AxisCalibration::Unit::Index)
+    {
+        m_table->setRowCount(0);
+        m_table->blockSignals(false);
+        m_degreeSpin->setValue(2);
+        return;
+    }
+    const Dataset &dataset = datasetFor(m_unit);
+    setTablePoints(dataset.points);
+    m_degreeSpin->setValue(dataset.degree);
+    m_table->blockSignals(false);
+}
+
+void AxisDialog::setTablePoints(const QVector<AxisCalibration::Point> &points)
+{
+    const bool signalsBlocked = m_table->blockSignals(true);
+    m_table->setRowCount(points.size());
+    for (int row = 0; row < points.size(); ++row)
+    {
+        const AxisCalibration::Point &point = points.at(row);
+        m_table->setItem(row, 0, new QTableWidgetItem(QString::number(point.index, 'g', 15)));
+        m_table->setItem(row, 1, new QTableWidgetItem(QString::number(point.value, 'g', 15)));
+    }
+    m_table->blockSignals(signalsBlocked);
+}
+
+QVector<AxisCalibration::Point> AxisDialog::tablePoints(QString *error) const
+{
+    QVector<AxisCalibration::Point> points;
+    for (int row = 0; row < m_table->rowCount(); ++row)
+    {
+        const QString indexText = cellText(m_table, row, 0);
+        const QString valueText = cellText(m_table, row, 1);
+        if (indexText.isEmpty() && valueText.isEmpty())
+        {
+            continue;
+        }
+        bool indexOk = false;
+        bool valueOk = false;
+        const double index = indexText.toDouble(&indexOk);
+        const double value = valueText.toDouble(&valueOk);
+        if (!indexOk || !valueOk)
+        {
+            if (error)
+            {
+                *error = QStringLiteral("Row %1: both index and %2 must be numbers.")
+                             .arg(row + 1)
+                             .arg(AxisCalibration::valueName(m_unit));
+            }
+            return {};
+        }
+        points.append(AxisCalibration::Point{index, value});
+    }
+    return points;
+}
+
+void AxisDialog::onAddRow()
+{
+    const int row = m_table->rowCount();
+    m_table->insertRow(row);
+    m_table->setItem(row, 0, new QTableWidgetItem(QString()));
+    m_table->setItem(row, 1, new QTableWidgetItem(QString()));
+    m_table->setCurrentCell(row, 0);
+    m_table->editItem(m_table->item(row, 0));
+    updatePreview();
+}
+
+void AxisDialog::onRemoveRow()
+{
+    std::set<int> rows;
+    const QModelIndexList selected = m_table->selectionModel()->selectedRows();
+    for (const QModelIndex &index : selected)
+    {
+        rows.insert(index.row());
+    }
+    if (rows.empty() && m_table->currentRow() >= 0)
+    {
+        rows.insert(m_table->currentRow());
+    }
+    for (auto it = rows.rbegin(); it != rows.rend(); ++it)
+    {
+        m_table->removeRow(*it);
+    }
+    updatePreview();
+}
+
+void AxisDialog::onImportCsv()
+{
+    const QString directory = AppSettings::lastOpenDirectory();
+    const QString path = QFileDialog::getOpenFileName(
+        this, QStringLiteral("Import Axis Calibration"), directory,
+        QStringLiteral("CSV files (*.csv);;All files (*)"));
+    if (path.isEmpty())
+    {
+        return;
+    }
+
+    QVector<AxisCalibration::Point> points;
+    QString error;
+    if (!AxisCalibrationCsv::load(path, &points, &error))
+    {
+        QMessageBox::warning(this, QStringLiteral("Import Failed"), error);
+        return;
+    }
+
+    AppSettings::setLastOpenDirectory(QFileInfo(path).absolutePath());
+    setTablePoints(points);
+    storeCurrentDataset();
+    updatePreview();
+}
+
+void AxisDialog::onExportCsv()
+{
+    if (m_unit == AxisCalibration::Unit::Index)
+    {
+        return;
+    }
+
+    QString error;
+    const QVector<AxisCalibration::Point> points = tablePoints(&error);
+    if (!error.isEmpty())
+    {
+        QMessageBox::warning(this, QStringLiteral("Invalid Calibration"), error);
+        return;
+    }
+    if (points.isEmpty())
+    {
+        QMessageBox::warning(this, QStringLiteral("Export Failed"),
+                             QStringLiteral("There are no calibration points to export."));
+        return;
+    }
+
+    QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("Export Axis Calibration"), AppSettings::lastSaveAsDirectory(),
+        QStringLiteral("CSV files (*.csv);;All files (*)"));
+    if (path.isEmpty())
+    {
+        return;
+    }
+    if (!path.endsWith(QStringLiteral(".csv"), Qt::CaseInsensitive))
+    {
+        path += QStringLiteral(".csv");
+    }
+    if (!AxisCalibrationCsv::save(path, points, m_unit, &error))
+    {
+        QMessageBox::warning(this, QStringLiteral("Export Failed"), error);
+        return;
+    }
+    AppSettings::setLastSaveAsDirectory(QFileInfo(path).absolutePath());
+    m_hintLabel->setText(
+        QStringLiteral("Exported %1 calibration point(s).").arg(points.size()));
+}
+
+bool AxisDialog::buildCalibration(AxisCalibration *calibration)
+{
+    QString error;
+    QVector<AxisCalibration::Point> points;
+    int degree = 0;
+
+    if (m_unit != AxisCalibration::Unit::Index)
+    {
+        points = tablePoints(&error);
+        if (!error.isEmpty())
+        {
+            QMessageBox::warning(this, QStringLiteral("Invalid Calibration"), error);
+            return false;
+        }
+        degree = m_degreeSpin->value();
+    }
+
+    if (!calibration->fit(m_unit, points, degree, &error))
+    {
+        QMessageBox::warning(this, QStringLiteral("Invalid Calibration"), error);
+        return false;
+    }
+
+    if (m_unit != AxisCalibration::Unit::Index)
+    {
+        Dataset &dataset = datasetFor(m_unit);
+        dataset.points = points;
+        dataset.degree = degree;
+    }
+    return true;
+}
+
+void AxisDialog::onApply()
+{
+    AxisCalibration calibration;
+    if (!buildCalibration(&calibration))
+    {
+        return;
+    }
+    emit calibrationApplied(calibration);
+    m_hintLabel->setText(
+        QStringLiteral("Applied X axis unit: %1.")
+            .arg(AxisCalibration::unitName(calibration.unit())));
+}
+
+void AxisDialog::onOk()
+{
+    AxisCalibration calibration;
+    if (!buildCalibration(&calibration))
+    {
+        return;
+    }
+    emit calibrationApplied(calibration);
+    accept();
+}

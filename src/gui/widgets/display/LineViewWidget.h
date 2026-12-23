@@ -9,6 +9,8 @@
 #include <QString>
 #include <QRubberBand>
 
+#include <functional>
+
 #include "../../qcustomplot.h"
 
 class QCPGraph;
@@ -51,6 +53,16 @@ public:
     void setValues(const QVector<quint64> &values);
     //! 把 1 行图像摊成曲线（光谱、图像剖面）
     void setFromImage(const QImage &image);
+    //! 额外叠加一组散点（标定点等），与主曲线共用坐标轴。传空数据清除。
+    void setScatterData(const QVector<double> &x, const QVector<double> &y);
+    void clearScatterData();
+    QVector<double> scatterXData() const;
+    QVector<double> scatterYData() const;
+    bool hasScatterData() const { return !m_scatterXData.isEmpty(); }
+    //! 把原始 x 映射成显示坐标（光谱横轴标定）。传空函数恢复原始 x
+    using XAxisMapping = std::function<double(double)>;
+    void setXAxisMapping(const XAxisMapping &mapping);
+    bool hasXAxisMapping() const { return static_cast<bool>(m_xAxisMapping); }
 
     QVector<double> xData() const;
     QVector<double> yData() const;
@@ -108,6 +120,7 @@ protected:
     void leaveEvent(QEvent *event) override;
     void resizeEvent(QResizeEvent *event) override;
     void showEvent(QShowEvent *event) override;
+    void keyPressEvent(QKeyEvent *event) override;
     bool eventFilter(QObject *obj, QEvent *event) override;
 
 private:
@@ -122,13 +135,24 @@ private:
     void applyAxisRange();
     //! 把 m_xData / m_yData 交给曲线并刷新坐标范围与光标读数
     void refreshGraphData();
+    //! 按 m_xAxisMapping 从原始数据重建显示用 x / y
+    void rebuildDisplayData();
 
     QCustomPlot *m_plot;
     QCPGraph *m_graph;
+    QCPGraph *m_scatterGraph;
     QCPItemLine *m_cursorLine;
     QCPItemText *m_cursorLabel;
+    //! 原始数据；m_xData / m_yData 是映射后的显示数据
+    QVector<double> m_baseXData;
+    QVector<double> m_baseYData;
     QVector<double> m_xData;
     QVector<double> m_yData;
+    QVector<double> m_baseScatterXData;
+    QVector<double> m_baseScatterYData;
+    QVector<double> m_scatterXData;
+    QVector<double> m_scatterYData;
+    XAxisMapping m_xAxisMapping;
     bool m_dataValid;
     QString m_xAxisLabel;
     QString m_yAxisLabel;

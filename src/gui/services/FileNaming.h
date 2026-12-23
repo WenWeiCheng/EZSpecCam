@@ -15,6 +15,11 @@ namespace FileNaming
 QString frameFileName(const QString &prefix, const QString &suffix,
                       const QString &imageFormat, const QDateTime &timestamp);
 
+//! "prefix_spectrum_<yyyyMMdd_hhmmss_zzz>suffix.csv"; empty prefix/suffix are
+//! skipped. The spectrum export format is always CSV.
+QString spectrumFileName(const QString &prefix, const QString &suffix,
+                         const QDateTime &timestamp);
+
 //! Stable ASCII stem used for reference file names and save metadata.
 QString referenceStem(Calibration::ReferenceKind kind);
 

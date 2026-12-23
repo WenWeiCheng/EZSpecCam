@@ -55,6 +55,14 @@ void MainWindowUi::createMenuBar(QMainWindow *mainWindow)
     menuActionSaveFrame->setShortcut(QKeySequence(Qt::ALT | Qt::Key_S));
     menuFile->addAction(menuActionSaveFrame);
 
+    menuActionSaveSpectrumAs = new QAction("Save Spectrum As...", mainWindow);
+    menuActionSaveSpectrumAs->setEnabled(false);
+    menuFile->addAction(menuActionSaveSpectrumAs);
+
+    menuActionSaveSpectrum = new QAction("Save Spectrum", mainWindow);
+    menuActionSaveSpectrum->setEnabled(false);
+    menuFile->addAction(menuActionSaveSpectrum);
+
     menuFile->addSeparator();
 
     menuActionAutoSaveToggle = new QAction("Auto Save", mainWindow);
@@ -89,6 +97,9 @@ void MainWindowUi::createMenuBar(QMainWindow *mainWindow)
 
     menuActionScale = new QAction("&Scale...", mainWindow);
     menuView->addAction(menuActionScale);
+
+    menuActionAxis = new QAction("A&xis...", mainWindow);
+    menuView->addAction(menuActionAxis);
 
     menuActionDisplayStyle = new QAction("Display Style...", mainWindow);
     menuView->addAction(menuActionDisplayStyle);

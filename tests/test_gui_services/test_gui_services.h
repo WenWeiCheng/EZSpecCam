@@ -14,6 +14,9 @@ private slots:
     void test_histogramBinningAndOverexposure();
     void test_historyCsvExport();
     void test_fileNaming();
+    void test_axisCalibrationFit();
+    void test_axisCalibrationCsv();
+    void test_spectrumCsvExport();
 };
 
 #endif // TEST_GUI_SERVICES_H

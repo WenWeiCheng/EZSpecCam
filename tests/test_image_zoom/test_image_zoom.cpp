@@ -279,6 +279,32 @@ private slots:
                                 .arg(plot->yAxis->range().upper)));
     }
 
+    void test_space_resets_zoom()
+    {
+        QScopedPointer<ImageViewWidget> widget(makeWidget());
+        auto *plot = plotOf(widget.data());
+
+        // 模拟一次选区缩放，然后让焦点在绘图区上按空格
+        plot->xAxis->setRange(100, 200);
+        plot->yAxis->setRange(10, 40);
+        plot->replot();
+        QTest::keyClick(plot, Qt::Key_Space);
+        QCOMPARE(plot->xAxis->range().lower, 0.0);
+        QCOMPARE(plot->xAxis->range().upper, static_cast<double>(kImageWidth));
+        QCOMPARE(plot->yAxis->range().lower, 0.0);
+        QCOMPARE(plot->yAxis->range().upper, static_cast<double>(kImageHeight));
+        verifyRangesConsistent(widget.data());
+
+        // 控件自身有焦点时走 keyPressEvent
+        plot->xAxis->setRange(50, 150);
+        plot->yAxis->setRange(5, 30);
+        QTest::keyClick(widget.data(), Qt::Key_Space);
+        QCOMPARE(plot->xAxis->range().lower, 0.0);
+        QCOMPARE(plot->xAxis->range().upper, static_cast<double>(kImageWidth));
+        QCOMPARE(plot->yAxis->range().lower, 0.0);
+        QCOMPARE(plot->yAxis->range().upper, static_cast<double>(kImageHeight));
+    }
+
     void test_vertical_drag_leaves_view_untouched()
     {
         // 纯竖直拖动选框宽度为零，X 区间退化。此时不该出现「只改了 Y、没改 X」的半截状态

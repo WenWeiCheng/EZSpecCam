@@ -350,6 +350,78 @@ private slots:
                  qPrintable(QStringLiteral("y span = %1")
                                 .arg(widget.currentYMax() - widget.currentYMin())));
     }
+
+    void test_space_resets_zoom()
+    {
+        LineViewWidget widget;
+        widget.resize(800, 600);
+
+        QVector<double> x(100), y(100);
+        for (int i = 0; i < 100; ++i) {
+            x[i] = i;
+            y[i] = i;
+        }
+        widget.setData(x, y);
+
+        const double initialXMin = widget.currentXMin();
+        const double initialXMax = widget.currentXMax();
+        const double initialYMin = widget.currentYMin();
+        const double initialYMax = widget.currentYMax();
+
+        auto *plot = widget.findChild<QCustomPlot *>();
+        QVERIFY(plot);
+
+        // 点击绘图区后焦点在 QCustomPlot 上，空格由 eventFilter 接住
+        widget.setZoomedForTest(true);
+        plot->xAxis->setRange(20, 40);
+        plot->yAxis->setRange(20, 40);
+        plot->replot();
+        QTest::keyClick(plot, Qt::Key_Space);
+        QVERIFY(qAbs(widget.currentXMin() - initialXMin) < 1e-9);
+        QVERIFY(qAbs(widget.currentXMax() - initialXMax) < 1e-9);
+        QVERIFY(qAbs(widget.currentYMin() - initialYMin) < 1e-9);
+        QVERIFY(qAbs(widget.currentYMax() - initialYMax) < 1e-9);
+
+        // 控件自身有焦点时走 keyPressEvent
+        widget.setZoomedForTest(true);
+        plot->xAxis->setRange(20, 40);
+        plot->yAxis->setRange(20, 40);
+        QTest::keyClick(&widget, Qt::Key_Space);
+        QVERIFY(qAbs(widget.currentXMin() - initialXMin) < 1e-9);
+        QVERIFY(qAbs(widget.currentXMax() - initialXMax) < 1e-9);
+    }
+
+    void test_x_axis_mapping()
+    {
+        LineViewWidget widget;
+        widget.resize(800, 600);
+        widget.setValues(QVector<double>{10.0, 20.0, 30.0, 40.0});
+        QVERIFY(!widget.hasXAxisMapping());
+
+        widget.setXAxisMapping([](double index) { return 100.0 + index * 2.0; });
+        QVERIFY(widget.hasXAxisMapping());
+        QCOMPARE(widget.xData().first(), 100.0);
+        QCOMPARE(widget.xData().last(), 106.0);
+        QCOMPARE(widget.yData().first(), 10.0);
+
+        // 映射对之后到来的新数据继续生效
+        widget.setValues(QVector<double>{1.0, 2.0, 3.0, 4.0});
+        QCOMPARE(widget.xData().first(), 100.0);
+        QCOMPARE(widget.xData().last(), 106.0);
+        QCOMPARE(widget.yData().first(), 1.0);
+
+        // 物理坐标随索引下降时，整条曲线反向以保持 x 升序
+        widget.setXAxisMapping([](double index) { return 200.0 - index * 3.0; });
+        QCOMPARE(widget.xData().first(), 191.0);
+        QCOMPARE(widget.xData().last(), 200.0);
+        QCOMPARE(widget.yData().first(), 4.0);
+        QCOMPARE(widget.yData().last(), 1.0);
+
+        widget.setXAxisMapping(LineViewWidget::XAxisMapping());
+        QVERIFY(!widget.hasXAxisMapping());
+        QCOMPARE(widget.xData().first(), 0.0);
+        QCOMPARE(widget.yData().first(), 1.0);
+    }
 };
 
 QTEST_MAIN(TestSpectrumAxisRange)

@@ -31,6 +31,8 @@ public:
 
     QAction *menuActionSaveFrameAs = nullptr;
     QAction *menuActionSaveFrame = nullptr;
+    QAction *menuActionSaveSpectrumAs = nullptr;
+    QAction *menuActionSaveSpectrum = nullptr;
     QAction *menuActionAutoSaveToggle = nullptr;
     QAction *menuActionChangeAutoSaveDir = nullptr;
     QAction *menuActionOpenFrame = nullptr;
@@ -40,6 +42,7 @@ public:
     QAction *toolbarActionConfig = nullptr;
 
     QAction *menuActionScale = nullptr;
+    QAction *menuActionAxis = nullptr;
 
     QAction *menuActionShowAxes = nullptr;
     QAction *menuActionFillWindow = nullptr;

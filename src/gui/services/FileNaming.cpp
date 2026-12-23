@@ -14,6 +14,16 @@ QString frameFileName(const QString &prefix, const QString &suffix,
              suffixPart, extension);
 }
 
+QString spectrumFileName(const QString &prefix, const QString &suffix,
+                         const QDateTime &timestamp)
+{
+    const QString prefixPart = prefix.isEmpty() ? QString() : prefix + QLatin1Char('_');
+    const QString suffixPart = suffix.isEmpty() ? QString() : QLatin1Char('_') + suffix;
+    return QStringLiteral("%1spectrum_%2%3.csv")
+        .arg(prefixPart, timestamp.toString(QStringLiteral("yyyyMMdd_hhmmss_zzz")),
+             suffixPart);
+}
+
 QString referenceStem(Calibration::ReferenceKind kind)
 {
     switch (kind) {

@@ -4,10 +4,12 @@ add_executable(test_gui_services)
 target_sources(test_gui_services PRIVATE
     test_gui_services.cpp
     test_gui_services.h
+    ${CMAKE_SOURCE_DIR}/src/gui/services/AxisCalibration.cpp
     ${CMAKE_SOURCE_DIR}/src/gui/services/FileNaming.cpp
     ${CMAKE_SOURCE_DIR}/src/gui/services/HistogramBinner.cpp
     ${CMAKE_SOURCE_DIR}/src/gui/services/HistoryCsvExporter.cpp
     ${CMAKE_SOURCE_DIR}/src/gui/services/ImageStatistics.cpp
+    ${CMAKE_SOURCE_DIR}/src/gui/services/SpectrumCsvExporter.cpp
 )
 target_link_libraries(test_gui_services PRIVATE
     ezspeccam_core

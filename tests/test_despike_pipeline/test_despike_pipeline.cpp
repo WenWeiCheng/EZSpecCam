@@ -5,12 +5,16 @@
 // 从校正后的原图恢复。这些行为只有把真实的 MainWindow 跑起来才看得到。
 #include <QAction>
 #include <QApplication>
+#include <QComboBox>
 #include <QDateTime>
 #include <QFile>
 #include <QImage>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QObject>
+#include <QPushButton>
+#include <QTableWidget>
+#include <QTableWidgetItem>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QTimer>
@@ -19,6 +23,7 @@
 #include "widgets/MainWindow.h"
 #include "widgets/display/ImageViewWidget.h"
 #include "widgets/display/LineViewWidget.h"
+#include "widgets/dialogs/AxisDialog.h"
 #include "widgets/dialogs/RowRangeDialog.h"
 
 namespace {
@@ -83,6 +88,7 @@ private slots:
     void test_toggle_rebuilds_image_and_spectrum();
     void test_row_range_limits_despike();
     void test_save_includes_despike();
+    void test_save_spectrum_uses_current_axis_calibration();
 
 private:
     QTimer *m_modalDismiss = nullptr;
@@ -258,6 +264,81 @@ void TestDespikePipeline::test_save_includes_despike()
     QCOMPARE(software.value(QStringLiteral("despikeStartRow")).toInt(), 21);
     QCOMPARE(software.value(QStringLiteral("despikeEndRow")).toInt(), 28);
     QCOMPARE(software.value(QStringLiteral("despikePrimaryThreshold")).toDouble(), 3.5);
+}
+
+void TestDespikePipeline::test_save_spectrum_uses_current_axis_calibration()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+
+    MainWindow window;
+    window.resize(1130, 870);
+    window.show();
+    QCoreApplication::processEvents();
+    QTest::qWait(50);
+
+    auto *spectrumView = window.findChild<LineViewWidget *>();
+    QAction *vbinAction = findAction(window, QStringLiteral("Software Vertical Binning"));
+    QAction *saveSpectrum = findAction(window, QStringLiteral("Save Spectrum"));
+    QAction *saveSpectrumAs = findAction(window, QStringLiteral("Save Spectrum As..."));
+    QVERIFY(spectrumView);
+    QVERIFY(vbinAction);
+    QVERIFY(saveSpectrum);
+    QVERIFY(saveSpectrumAs);
+    QVERIFY(!saveSpectrum->isEnabled());
+    QVERIFY(!saveSpectrumAs->isEnabled());
+
+    deliverFrame(window, frameWithSpikes());
+    QTest::qWait(50);
+    // 2D 帧在图像视图里，没有可保存的光谱
+    QVERIFY(!saveSpectrum->isEnabled());
+
+    vbinAction->setChecked(true);
+    QCoreApplication::processEvents();
+    QCoreApplication::processEvents();
+    QVERIFY(spectrumView->hasData());
+    QVERIFY(saveSpectrum->isEnabled());
+    QVERIFY(saveSpectrumAs->isEnabled());
+
+    // 通过 Axis 对话框把 X 轴切到波长，5 个点落在 λ(i) = 2 + 3i + 0.5i² 上
+    auto *axisDialog = window.findChild<AxisDialog *>();
+    QVERIFY(axisDialog);
+    auto *unitCombo = axisDialog->findChild<QComboBox *>(
+        QStringLiteral("xAxisUnitCombo"));
+    auto *table = axisDialog->findChild<QTableWidget *>(
+        QStringLiteral("axisCalibrationTable"));
+    auto *apply = axisDialog->findChild<QPushButton *>(
+        QStringLiteral("axisApplyButton"));
+    QVERIFY(unitCombo);
+    QVERIFY(table);
+    QVERIFY(apply);
+    unitCombo->setCurrentIndex(unitCombo->findText(QStringLiteral("Wavelength")));
+    table->setRowCount(5);
+    for (int row = 0; row < 5; ++row)
+    {
+        const double x = row;
+        table->setItem(row, 0, new QTableWidgetItem(QString::number(x)));
+        table->setItem(row, 1, new QTableWidgetItem(
+                                   QString::number(2.0 + 3.0 * x + 0.5 * x * x)));
+    }
+    QTest::mouseClick(apply, Qt::LeftButton);
+    QCoreApplication::processEvents();
+    QVERIFY(qAbs(spectrumView->xData().first() - 2.0) < 1e-9);
+    QVERIFY(qAbs(spectrumView->xData().at(1) - 5.5) < 1e-9);
+
+    const QString csvPath = dir.filePath(QStringLiteral("spectrum.csv"));
+    QVERIFY(QMetaObject::invokeMethod(&window, "saveSpectrumToFile",
+                                      Qt::DirectConnection,
+                                      Q_ARG(QString, csvPath)));
+    QFile csv(csvPath);
+    QVERIFY(csv.open(QIODevice::ReadOnly | QIODevice::Text));
+    const QList<QByteArray> lines = csv.readAll().split('\n');
+    QVERIFY2(lines.size() > kWidth, "saved spectrum does not have enough rows");
+    QCOMPARE(lines.at(0), QByteArray("Wavelength,Intensity"));
+    const QList<QByteArray> firstRow = lines.at(1).split(',');
+    QCOMPARE(firstRow.size(), 2);
+    QVERIFY(qAbs(firstRow.at(0).toDouble() - 2.0) < 1e-9);
+    QCOMPARE(firstRow.at(1).toInt(), kBackground * kHeight);
 }
 
 QTEST_MAIN(TestDespikePipeline)
