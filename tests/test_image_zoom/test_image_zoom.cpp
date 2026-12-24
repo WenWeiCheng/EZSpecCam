@@ -338,6 +338,30 @@ private slots:
         verify();
     }
 
+    void test_fill_window_keeps_axis_margins()
+    {
+        // Fill Window 不保持图片比例，但坐标轴仍必须完整留在窗口内。
+        // 之前 Fill Window 把边距直接设成 0，轴标题会被窗口边缘截掉。
+        QScopedPointer<ImageViewWidget> widget(makeWidget());
+        auto *plot = plotOf(widget.data());
+
+        widget->setFitMode(ImageViewWidget::FitMode::FillWindow);
+        widget->setAxesVisible(true);
+        plot->replot();
+        QCoreApplication::processEvents();
+        QTest::qWait(150);
+
+        const QRect area = plot->axisRect()->rect();
+        QVERIFY(area.width() > 0);
+        QVERIFY(area.height() > 0);
+        QVERIFY2(area.left() >= 60,
+                 qPrintable(QStringLiteral("y 轴左边距只有 %1 px").arg(area.left())));
+        QVERIFY2(plot->height() - area.bottom() >= 40,
+                 qPrintable(QStringLiteral("x 轴下边距只有 %1 px")
+                                .arg(plot->height() - area.bottom())));
+        QVERIFY(plot->rect().contains(area));
+    }
+
     void test_vertical_drag_leaves_view_untouched()
     {
         // 纯竖直拖动选框宽度为零，X 区间退化。此时不该出现「只改了 Y、没改 X」的半截状态

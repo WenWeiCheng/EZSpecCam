@@ -19,13 +19,14 @@ namespace {
 constexpr int kColorBarWidth = 20;
 // Never narrower than this, so the bar still reads as a bar on tiny fonts.
 constexpr int kMinColorScaleWidth = 60;
-// Space reserved for tick labels and axis titles when the axes are shown.
-// updatePlotGeometry() has to subtract these before fitting the image aspect,
-// otherwise the axes get squeezed out of the viewport by the fit margins.
-constexpr int kAxesLeftMargin = 65;
-constexpr int kAxesRightMargin = 20;
-constexpr int kAxesTopMargin = 10;
-constexpr int kAxesBottomMargin = 40;
+// Minimum space reserved for tick labels and axis titles when the axes are
+// shown. updatePlotGeometry() subtracts these before fitting the image aspect,
+// so they have to be at least as large as the labels QCustomPlot draws;
+// auto margins (left/bottom) are still enabled as a safety net for larger fonts.
+constexpr int kAxesLeftMargin = 90;
+constexpr int kAxesRightMargin = 25;
+constexpr int kAxesTopMargin = 15;
+constexpr int kAxesBottomMargin = 60;
 
 /**
  * 十字线。图像可以换成 Hot / Cold / Jet 等任意色图，单色线一旦落在同色像素上就
@@ -713,14 +714,21 @@ void ImageViewWidget::updatePlotGeometry()
     }
 
     // 显示坐标轴时刻度数字和轴标题要占用绘图区边缘；等比例缩放只能在扣掉
-    // 这部分之后的区域里做，否则轴会被挤到窗口外
+    // 这部分之后的区域里做，否则轴会被挤到窗口外。左/下再启用 QCP 自动边距，
+    // 字体变大时由它兜底；minimumMargins 保证不会把这里算的居中留白压掉。
+    const QCP::MarginSides autoMargins =
+        m_axesVisible ? (QCP::msLeft | QCP::msBottom) : QCP::msNone;
+    m_plot->axisRect()->setAutoMargins(autoMargins);
+
     const int axisLeft = m_axesVisible ? kAxesLeftMargin : 0;
     const int axisRight = m_axesVisible ? kAxesRightMargin : 0;
     const int axisTop = m_axesVisible ? kAxesTopMargin : 0;
     const int axisBottom = m_axesVisible ? kAxesBottomMargin : 0;
 
     if (m_fitMode == FitMode::FillWindow) {
-        m_plot->axisRect()->setMargins(QMargins(axisLeft, axisTop, axisRight, axisBottom));
+        const QMargins margins(axisLeft, axisTop, axisRight, axisBottom);
+        m_plot->axisRect()->setMargins(margins);
+        m_plot->axisRect()->setMinimumMargins(margins);
         m_plot->axisRect()->setMinimumSize(0, 0);
         m_plot->axisRect()->setMaximumSize(QWIDGETSIZE_MAX, QWIDGETSIZE_MAX);
         return;
@@ -745,8 +753,10 @@ void ImageViewWidget::updatePlotGeometry()
     int hmargin = qMax(0, (innerWidth - plotWidth) / 2);
     int vmargin = qMax(0, (innerHeight - plotHeight) / 2);
 
-    m_plot->axisRect()->setMargins(QMargins(axisLeft + hmargin, axisTop + vmargin,
-                                            axisRight + hmargin, axisBottom + vmargin));
+    const QMargins margins(axisLeft + hmargin, axisTop + vmargin,
+                           axisRight + hmargin, axisBottom + vmargin);
+    m_plot->axisRect()->setMargins(margins);
+    m_plot->axisRect()->setMinimumMargins(margins);
     m_plot->axisRect()->setMinimumSize(0, 0);
     m_plot->axisRect()->setMaximumSize(QWIDGETSIZE_MAX, QWIDGETSIZE_MAX);
 }
