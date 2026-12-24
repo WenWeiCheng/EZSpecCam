@@ -17,6 +17,7 @@
 #include <QJsonObject>
 #include <QObject>
 #include <QPushButton>
+#include <QSpinBox>
 #include <QTableWidget>
 #include <QTableWidgetItem>
 #include <QTemporaryDir>
@@ -332,12 +333,16 @@ void TestDespikePipeline::test_save_spectrum_uses_current_axis_calibration()
         QStringLiteral("xAxisUnitCombo"));
     auto *table = axisDialog->findChild<QTableWidget *>(
         QStringLiteral("axisCalibrationTable"));
+    auto *degree = axisDialog->findChild<QSpinBox *>(
+        QStringLiteral("polynomialDegreeSpin"));
     auto *apply = axisDialog->findChild<QPushButton *>(
         QStringLiteral("axisApplyButton"));
     QVERIFY(unitCombo);
     QVERIFY(table);
+    QVERIFY(degree);
     QVERIFY(apply);
     unitCombo->setCurrentIndex(unitCombo->findText(QStringLiteral("Wavelength")));
+    degree->setValue(2);
     table->setRowCount(5);
     for (int row = 0; row < 5; ++row)
     {

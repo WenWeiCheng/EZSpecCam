@@ -48,6 +48,8 @@ private slots:
     void test_wavelengthApplyFitsPolynomial();
     void test_unitsKeepSeparatePointSets();
     void test_point_table_shows_at_least_five_rows_by_default();
+    void test_default_degree_is_five();
+    void test_preview_curve_keeps_every_pixel_and_fit_point();
     void test_axisSettingsApply();
     void test_axisSettingsSetters();
     void test_previewDrawsPointsAndFittedCurve();
@@ -113,12 +115,15 @@ void TestAxisDialog::test_wavelengthApplyFitsPolynomial()
     AxisDialog dialog;
     auto *combo = dialog.findChild<QComboBox *>(QStringLiteral("xAxisUnitCombo"));
     auto *table = dialog.findChild<QTableWidget *>(QStringLiteral("axisCalibrationTable"));
+    auto *degree = dialog.findChild<QSpinBox *>(QStringLiteral("polynomialDegreeSpin"));
     auto *apply = dialog.findChild<QPushButton *>(QStringLiteral("axisApplyButton"));
     QVERIFY(combo);
     QVERIFY(table);
+    QVERIFY(degree);
     QVERIFY(apply);
 
     combo->setCurrentIndex(combo->findText(QStringLiteral("Wavelength")));
+    degree->setValue(2);
     QVERIFY(table->isEnabled());
     fillQuadraticTable(table, 0.0);
 
@@ -136,12 +141,15 @@ void TestAxisDialog::test_unitsKeepSeparatePointSets()
     AxisDialog dialog;
     auto *combo = dialog.findChild<QComboBox *>(QStringLiteral("xAxisUnitCombo"));
     auto *table = dialog.findChild<QTableWidget *>(QStringLiteral("axisCalibrationTable"));
+    auto *degree = dialog.findChild<QSpinBox *>(QStringLiteral("polynomialDegreeSpin"));
     auto *apply = dialog.findChild<QPushButton *>(QStringLiteral("axisApplyButton"));
     QVERIFY(combo);
     QVERIFY(table);
+    QVERIFY(degree);
     QVERIFY(apply);
 
     combo->setCurrentIndex(combo->findText(QStringLiteral("Wavelength")));
+    degree->setValue(2);
     fillQuadraticTable(table, 0.0);
     QSignalSpy spy(&dialog, &AxisDialog::settingsApplied);
     QTest::mouseClick(apply, Qt::LeftButton);
@@ -150,6 +158,7 @@ void TestAxisDialog::test_unitsKeepSeparatePointSets()
 
     combo->setCurrentIndex(combo->findText(QStringLiteral("Wavenumber")));
     QCOMPARE(table->rowCount(), 0);
+    degree->setValue(2);
     fillQuadraticTable(table, 1000.0);
     QTest::mouseClick(apply, Qt::LeftButton);
     QCOMPARE(spy.count(), 1);
@@ -181,6 +190,51 @@ void TestAxisDialog::test_point_table_shows_at_least_five_rows_by_default()
              qPrintable(QStringLiteral("viewport height %1 < 5 rows x %2")
                             .arg(table->viewport()->height())
                             .arg(rowHeight)));
+}
+
+void TestAxisDialog::test_default_degree_is_five()
+{
+    AxisDialog dialog;
+    auto *combo = dialog.findChild<QComboBox *>(QStringLiteral("xAxisUnitCombo"));
+    auto *degree = dialog.findChild<QSpinBox *>(QStringLiteral("polynomialDegreeSpin"));
+    QVERIFY(combo);
+    QVERIFY(degree);
+
+    QCOMPARE(degree->value(), 5);
+    combo->setCurrentIndex(combo->findText(QStringLiteral("Wavelength")));
+    QCOMPARE(degree->value(), 5);
+}
+
+void TestAxisDialog::test_preview_curve_keeps_every_pixel_and_fit_point()
+{
+    AxisDialog dialog;
+    auto *combo = dialog.findChild<QComboBox *>(QStringLiteral("xAxisUnitCombo"));
+    auto *table = dialog.findChild<QTableWidget *>(QStringLiteral("axisCalibrationTable"));
+    auto *plot = dialog.findChild<LineViewWidget *>(
+        QStringLiteral("axisCalibrationPreview"));
+    QVERIFY(combo);
+    QVERIFY(table);
+    QVERIFY(plot);
+
+    combo->setCurrentIndex(combo->findText(QStringLiteral("Wavelength")));
+    table->setRowCount(6);
+    for (int row = 0; row < 6; ++row)
+    {
+        const double index = row * 200.0;
+        table->setItem(row, 0, new QTableWidgetItem(QString::number(index + 1.0)));
+        table->setItem(row, 1, new QTableWidgetItem(QString::number(1000.0 + 0.5 * index)));
+    }
+    QCoreApplication::processEvents();
+
+    const QVector<double> curveX = plot->xData();
+    QCOMPARE(curveX.size(), 1001);
+    QCOMPARE(curveX.first(), 1.0);
+    QCOMPARE(curveX.last(), 1001.0);
+    for (double x : plot->scatterXData())
+    {
+        QVERIFY2(curveX.contains(x),
+                 qPrintable(QStringLiteral("拟合点 Pixel %1 不在拟合曲线上").arg(x)));
+    }
 }
 
 void TestAxisDialog::test_axisSettingsApply()
@@ -294,6 +348,7 @@ void TestAxisDialog::test_previewDrawsPointsAndFittedCurve()
     QVERIFY(degree);
 
     combo->setCurrentIndex(combo->findText(QStringLiteral("Wavelength")));
+    degree->setValue(2);
     fillQuadraticTable(table, 0.0);
     QCoreApplication::processEvents();
 

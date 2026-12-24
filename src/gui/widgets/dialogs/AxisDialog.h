@@ -76,7 +76,7 @@ private:
     struct Dataset
     {
         QVector<AxisCalibration::Point> points;
-        int degree = 2;
+        int degree = 5;
     };
 
     void setupUi();

@@ -80,7 +80,7 @@ void AxisDialog::setupUi()
     m_degreeSpin = new QSpinBox(axisGroup);
     m_degreeSpin->setObjectName(QStringLiteral("polynomialDegreeSpin"));
     m_degreeSpin->setRange(1, AxisCalibration::kMaxDegree);
-    m_degreeSpin->setValue(2);
+    m_degreeSpin->setValue(5);
     m_degreeSpin->setToolTip(QStringLiteral("Degree of the least-squares polynomial"));
     m_degreeLabel = new QLabel(QStringLiteral("Polynomial Degree:"), axisGroup);
     m_degreeLabel->setObjectName(QStringLiteral("polynomialDegreeLabel"));
@@ -320,17 +320,42 @@ void AxisDialog::updatePreview()
         return;
     }
 
-    const int samples = 200;
+    const double span = maxIndex - minIndex;
+    constexpr int kMaxPreviewIntervals = 20000;
+    const double cappedSpan = std::min(span, static_cast<double>(kMaxPreviewIntervals));
+    const int intervals = qMax(200, static_cast<int>(std::ceil(cappedSpan)));
+    QVector<double> sampleIndices;
+    sampleIndices.reserve(intervals + 1 + sortedPoints.size());
+    if (span > 0.0)
+    {
+        for (int i = 0; i <= intervals; ++i)
+        {
+            sampleIndices.append(minIndex + span * static_cast<double>(i) / intervals);
+        }
+    }
+    else
+    {
+        sampleIndices.append(minIndex);
+    }
+    // 正常索引范围内每个像素至少采样一次，跨度特别大时限制在 20001 点；
+    // 拟合点本身也必须落在采样点上，否则光标吸附到最近的采样点时，会显示
+    // 旁边采样点的拟合值而不是用户输入的像素位置。
+    for (const AxisCalibration::Point &point : sortedPoints)
+    {
+        sampleIndices.append(point.index);
+    }
+    std::sort(sampleIndices.begin(), sampleIndices.end());
+
     QVector<double> curveX;
     QVector<double> curveY;
-    curveX.reserve(samples + 1);
-    curveY.reserve(samples + 1);
-    const double span = maxIndex - minIndex;
-    for (int i = 0; i <= samples; ++i)
+    curveX.reserve(sampleIndices.size());
+    curveY.reserve(sampleIndices.size());
+    for (double index : sampleIndices)
     {
-        const double index = span > 0.0
-            ? minIndex + span * static_cast<double>(i) / samples
-            : minIndex;
+        if (!curveX.isEmpty() && index + 1.0 <= curveX.last())
+        {
+            continue;
+        }
         curveX.append(index + 1.0);
         curveY.append(preview.mapIndex(index));
     }
@@ -552,7 +577,7 @@ void AxisDialog::loadCurrentDataset()
     {
         m_table->setRowCount(0);
         m_table->blockSignals(false);
-        m_degreeSpin->setValue(2);
+        m_degreeSpin->setValue(5);
         return;
     }
     const Dataset &dataset = datasetFor(m_unit);
