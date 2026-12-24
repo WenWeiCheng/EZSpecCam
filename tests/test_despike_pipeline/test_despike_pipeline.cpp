@@ -5,8 +5,10 @@
 // 从校正后的原图恢复。这些行为只有把真实的 MainWindow 跑起来才看得到。
 #include <QAction>
 #include <QApplication>
+#include <QCheckBox>
 #include <QComboBox>
 #include <QContextMenuEvent>
+#include <QDoubleSpinBox>
 #include <QMenu>
 #include <QDateTime>
 #include <QFile>
@@ -26,6 +28,7 @@
 #include "widgets/display/ImageViewWidget.h"
 #include "widgets/display/LineViewWidget.h"
 #include "widgets/dialogs/AxisDialog.h"
+#include "widgets/dialogs/PlotDialog.h"
 #include "widgets/dialogs/RowRangeDialog.h"
 
 namespace {
@@ -77,6 +80,22 @@ QAction *findAction(MainWindow &window, const QString &plainText)
     return nullptr;
 }
 
+bool hasSeparatorBetween(QMenu *menu, QAction *first, QAction *second)
+{
+    const QList<QAction *> actions = menu->actions();
+    const int firstIndex = actions.indexOf(first);
+    const int secondIndex = actions.indexOf(second);
+    if (firstIndex < 0 || secondIndex <= firstIndex) {
+        return false;
+    }
+    for (int i = firstIndex + 1; i < secondIndex; ++i) {
+        if (actions.at(i)->isSeparator()) {
+            return true;
+        }
+    }
+    return false;
+}
+
 } // namespace
 
 class TestDespikePipeline : public QObject
@@ -92,6 +111,8 @@ private slots:
     void test_save_includes_despike();
     void test_save_spectrum_uses_current_axis_calibration();
     void test_view_menu_in_context_menus();
+    void test_axis_dialog_applies_axis_settings();
+    void test_plot_dialog_applies_plot_settings();
 
 private:
     QTimer *m_modalDismiss = nullptr;
@@ -360,16 +381,22 @@ void TestDespikePipeline::test_view_menu_in_context_menus()
     deliverFrame(window, frameWithSpikes());
     QTest::qWait(50);
 
-    QAction *showAxes = findAction(window, QStringLiteral("Show Image Axes"));
-    QAction *scale = findAction(window, QStringLiteral("Scale..."));
-    QAction *axis = findAction(window, QStringLiteral("Axis..."));
-    QAction *fillWindow = findAction(window, QStringLiteral("Fill Window"));
-    QVERIFY(showAxes);
-    QVERIFY(scale);
-    QVERIFY(axis);
-    QVERIFY(fillWindow);
+    QAction *plotAction = findAction(window, QStringLiteral("Plot..."));
+    QAction *axisAction = findAction(window, QStringLiteral("Axis..."));
+    QAction *profileAction = findAction(window, QStringLiteral("Profile"));
+    QAction *histogramAction = findAction(window, QStringLiteral("Histogram"));
+    QVERIFY(plotAction);
+    QVERIFY(axisAction);
+    QVERIFY(profileAction);
+    QVERIFY(histogramAction);
 
-    // 图像视图的右键菜单里应有与主菜单一致的 View 子菜单
+    // 旧的平级菜单项已经收进 Plot/Axis 对话框
+    QVERIFY(!findAction(window, QStringLiteral("Show Image Axes")));
+    QVERIFY(!findAction(window, QStringLiteral("Fill Window")));
+    QVERIFY(!findAction(window, QStringLiteral("Scale...")));
+    QVERIFY(!findAction(window, QStringLiteral("Display Style...")));
+
+    // ImageView 的右键菜单平铺 View 下的动作，但不放 Profile，也没有 View 子菜单
     auto *imagePlot = imageView->findChild<QCustomPlot *>();
     QVERIFY(imagePlot);
     QContextMenuEvent imageEvent(QContextMenuEvent::Mouse, imagePlot->rect().center(),
@@ -379,18 +406,17 @@ void TestDespikePipeline::test_view_menu_in_context_menus()
 
     QMenu *imageMenu = imageView->findChild<QMenu *>(QStringLiteral("imageContextMenu"));
     QVERIFY2(imageMenu, "ImageView 右键没有弹出菜单");
-    QMenu *imageViewMenu = imageMenu->findChild<QMenu *>(QStringLiteral("viewMenu"));
-    QVERIFY2(imageViewMenu, "ImageView 右键菜单缺少 View 子菜单");
-    QMenu *imageAxisMenu = imageViewMenu->findChild<QMenu *>(QStringLiteral("axisMenu"));
-    QMenu *imagePlotMenu = imageViewMenu->findChild<QMenu *>(QStringLiteral("plotMenu"));
-    QVERIFY2(imageAxisMenu, "View 子菜单缺少 Axis");
-    QVERIFY2(imagePlotMenu, "View 子菜单缺少 Plot");
-    QVERIFY(imageAxisMenu->actions().contains(showAxes));
-    QVERIFY(imageAxisMenu->actions().contains(scale));
-    QVERIFY(imageAxisMenu->actions().contains(axis));
-    QVERIFY(imagePlotMenu->actions().contains(fillWindow));
-    QVERIFY(!imageViewMenu->actions().contains(showAxes));
-    QVERIFY(!imageViewMenu->actions().contains(scale));
+    QVERIFY2(!imageMenu->findChild<QMenu *>(QStringLiteral("viewMenu")),
+             "右键菜单里不应再嵌套 View 子菜单");
+    QVERIFY(imageMenu->actions().contains(plotAction));
+    QVERIFY(imageMenu->actions().contains(axisAction));
+    QVERIFY(imageMenu->actions().contains(histogramAction));
+    QVERIFY2(!imageMenu->actions().contains(profileAction),
+             "Profile 不应平铺进右键菜单");
+    QVERIFY2(imageMenu->findChild<QMenu *>(QStringLiteral("themeMenu")),
+             "右键菜单缺少 Theme 子菜单");
+    QVERIFY2(hasSeparatorBetween(imageMenu, axisAction, histogramAction),
+             "Plot/Axis 与 Histogram 之间应有分隔线");
     for (QMenu *menu : window.findChildren<QMenu *>()) {
         menu->close();
     }
@@ -403,6 +429,7 @@ void TestDespikePipeline::test_view_menu_in_context_menus()
     QCoreApplication::processEvents();
     QCoreApplication::processEvents();
     QVERIFY(spectrumView->hasData());
+    QVERIFY2(!histogramAction->isEnabled(), "光谱视图下直方图应当禁用");
 
     auto *spectrumPlot = spectrumView->findChild<QCustomPlot *>();
     QVERIFY(spectrumPlot);
@@ -414,15 +441,129 @@ void TestDespikePipeline::test_view_menu_in_context_menus()
     QMenu *spectrumMenu = spectrumView->findChild<QMenu *>(
         QStringLiteral("lineViewContextMenu"));
     QVERIFY2(spectrumMenu, "SpectrumView 右键没有弹出菜单");
-    QMenu *spectrumViewMenu = spectrumMenu->findChild<QMenu *>(QStringLiteral("viewMenu"));
-    QVERIFY2(spectrumViewMenu, "SpectrumView 右键菜单缺少 View 子菜单");
-    QMenu *spectrumPlotMenu = spectrumViewMenu->findChild<QMenu *>(QStringLiteral("plotMenu"));
-    QVERIFY2(spectrumPlotMenu, "View 子菜单缺少 Plot");
-    QVERIFY(spectrumPlotMenu->actions().contains(fillWindow));
+    QVERIFY2(!spectrumMenu->findChild<QMenu *>(QStringLiteral("viewMenu")),
+             "右键菜单里不应再嵌套 View 子菜单");
+    QVERIFY(spectrumMenu->actions().contains(plotAction));
+    QVERIFY(spectrumMenu->actions().contains(axisAction));
+    QVERIFY(spectrumMenu->actions().contains(histogramAction));
+    QVERIFY2(!spectrumMenu->actions().contains(profileAction),
+             "Profile 不应平铺进右键菜单");
+    QVERIFY(spectrumMenu->findChild<QMenu *>(QStringLiteral("themeMenu")));
+    QVERIFY2(hasSeparatorBetween(spectrumMenu, axisAction, histogramAction),
+             "Plot/Axis 与 Histogram 之间应有分隔线");
+
     auto *reset = spectrumView->findChild<QAction *>(
         QStringLiteral("lineContextActionResetZoom"));
     QVERIFY2(reset, "SpectrumView 右键菜单缺少 Reset zoom");
     QVERIFY(reset->isEnabled());
+}
+
+void TestDespikePipeline::test_axis_dialog_applies_axis_settings()
+{
+    MainWindow window;
+    window.resize(1130, 870);
+    window.show();
+    QCoreApplication::processEvents();
+    QTest::qWait(50);
+
+    deliverFrame(window, frameWithSpikes());
+    QTest::qWait(50);
+
+    auto *imageView = window.findChild<ImageViewWidget *>();
+    auto *spectrumView = window.findChild<LineViewWidget *>();
+    QVERIFY(imageView);
+    QVERIFY(spectrumView);
+
+    QAction *vbinAction = findAction(window, QStringLiteral("Software Vertical Binning"));
+    QVERIFY(vbinAction);
+    vbinAction->setChecked(true);
+    QCoreApplication::processEvents();
+    QCoreApplication::processEvents();
+    QVERIFY(spectrumView->hasData());
+
+    QAction *axisAction = findAction(window, QStringLiteral("Axis..."));
+    QVERIFY(axisAction);
+    axisAction->trigger();
+    QCoreApplication::processEvents();
+
+    auto *dialog = window.findChild<AxisDialog *>();
+    QVERIFY(dialog);
+    auto *showAxes = dialog->findChild<QCheckBox *>(
+        QStringLiteral("showImageAxesCheck"));
+    auto *xMode = dialog->findChild<QComboBox *>(
+        QStringLiteral("spectrumXRangeModeCombo"));
+    auto *xMin = dialog->findChild<QDoubleSpinBox *>(QStringLiteral("spectrumXMinSpin"));
+    auto *xMax = dialog->findChild<QDoubleSpinBox *>(QStringLiteral("spectrumXMaxSpin"));
+    auto *yMode = dialog->findChild<QComboBox *>(
+        QStringLiteral("spectrumYRangeModeCombo"));
+    auto *yMin = dialog->findChild<QDoubleSpinBox *>(QStringLiteral("spectrumYMinSpin"));
+    auto *yMax = dialog->findChild<QDoubleSpinBox *>(QStringLiteral("spectrumYMaxSpin"));
+    auto *apply = dialog->findChild<QPushButton *>(QStringLiteral("axisApplyButton"));
+    QVERIFY(showAxes);
+    QVERIFY(xMode);
+    QVERIFY(xMin);
+    QVERIFY(xMax);
+    QVERIFY(yMode);
+    QVERIFY(yMin);
+    QVERIFY(yMax);
+    QVERIFY(apply);
+
+    QVERIFY(!imageView->axesVisible());
+    QCOMPARE(spectrumView->xAxisRangeMode(), LineViewWidget::AxisRangeMode::Auto);
+
+    showAxes->setChecked(true);
+    xMode->setCurrentIndex(xMode->findData(1));
+    xMin->setValue(5.0);
+    xMax->setValue(20.0);
+    yMode->setCurrentIndex(yMode->findData(1));
+    yMin->setValue(1000.0);
+    yMax->setValue(2000.0);
+
+    QTest::mouseClick(apply, Qt::LeftButton);
+    QCoreApplication::processEvents();
+
+    QVERIFY2(imageView->axesVisible(), "Axis 对话框没有应用 Show Image Axes");
+    QCOMPARE(spectrumView->xAxisRangeMode(), LineViewWidget::AxisRangeMode::Manual);
+    QCOMPARE(spectrumView->currentXMin(), 5.0);
+    QCOMPARE(spectrumView->currentXMax(), 20.0);
+    QCOMPARE(spectrumView->yAxisRangeMode(), LineViewWidget::AxisRangeMode::Manual);
+    QCOMPARE(spectrumView->currentYMin(), 1000.0);
+    QCOMPARE(spectrumView->currentYMax(), 2000.0);
+}
+
+void TestDespikePipeline::test_plot_dialog_applies_plot_settings()
+{
+    MainWindow window;
+    window.resize(1130, 870);
+    window.show();
+    QCoreApplication::processEvents();
+    QTest::qWait(50);
+
+    deliverFrame(window, frameWithSpikes());
+    QTest::qWait(50);
+
+    auto *imageView = window.findChild<ImageViewWidget *>();
+    QVERIFY(imageView);
+
+    QAction *plotAction = findAction(window, QStringLiteral("Plot..."));
+    QVERIFY(plotAction);
+    plotAction->trigger();
+    QCoreApplication::processEvents();
+
+    auto *dialog = window.findChild<PlotDialog *>();
+    QVERIFY(dialog);
+    auto *colorMap = dialog->findChild<QComboBox *>(
+        QStringLiteral("plotImageColorMapCombo"));
+    auto *fillWindow = dialog->findChild<QCheckBox *>(
+        QStringLiteral("plotImageFillWindowCheck"));
+    QVERIFY(colorMap);
+    QVERIFY(fillWindow);
+
+    colorMap->setCurrentIndex(colorMap->findData(1));
+    QCOMPARE(imageView->colorMap(), ImageViewWidget::ColorMap::Hot);
+
+    fillWindow->setChecked(true);
+    QCOMPARE(imageView->fitMode(), ImageViewWidget::FitMode::FillWindow);
 }
 
 QTEST_MAIN(TestDespikePipeline)

@@ -84,18 +84,9 @@ void MainWindowUi::createMenuBar(QMainWindow *mainWindow)
     menuActionStatistics->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_A));
     menuAnalyse->addAction(menuActionStatistics);
 
-    // View 的动作只创建一次；主菜单栏和右键菜单通过 createViewMenu() 共用它们
-    menuActionShowAxes = new QAction("Show Image Axes", mainWindow);
-    menuActionShowAxes->setCheckable(true);
-    menuActionShowAxes->setChecked(false);
-
-    menuActionFillWindow = new QAction("Fill Window", mainWindow);
-    menuActionFillWindow->setCheckable(true);
-    menuActionFillWindow->setChecked(false);
-
-    menuActionScale = new QAction("&Scale...", mainWindow);
-    menuActionAxis = new QAction("A&xis...", mainWindow);
-    menuActionDisplayStyle = new QAction("Display Style...", mainWindow);
+    // View 下的动作在对话框里集中设置；主菜单和右键菜单共用同一组 QAction
+    menuActionPlot = new QAction("Plot...", mainWindow);
+    menuActionAxis = new QAction("Axis...", mainWindow);
 
     menuActionProfile = new QAction("&Profile", mainWindow);
     menuActionProfile->setShortcut(QKeySequence(Qt::Key_P));
@@ -166,31 +157,37 @@ QMenu *MainWindowUi::createViewMenu(QWidget *parent)
     QMenu *menuView = new QMenu("&View", parent);
     menuView->setObjectName(QStringLiteral("viewMenu"));
 
-    QMenu *menuPlot = menuView->addMenu("&Plot");
-    menuPlot->setObjectName(QStringLiteral("plotMenu"));
-    menuPlot->addAction(menuActionFillWindow);
-    menuPlot->addSeparator();
-    menuPlot->addAction(menuActionDisplayStyle);
-
-    QMenu *menuAxis = menuView->addMenu("&Axis");
-    menuAxis->setObjectName(QStringLiteral("axisMenu"));
-    menuAxis->addAction(menuActionShowAxes);
-    menuAxis->addSeparator();
-    menuAxis->addAction(menuActionAxis);
-    menuAxis->addAction(menuActionScale);
-
+    menuView->addAction(menuActionPlot);
+    menuView->addAction(menuActionAxis);
     menuView->addSeparator();
     menuView->addAction(menuActionProfile);
     menuView->addAction(menuActionHistogram);
-
     menuView->addSeparator();
-    QMenu *menuTheme = menuView->addMenu("&Theme");
+    createThemeMenu(menuView);
+
+    return menuView;
+}
+
+QMenu *MainWindowUi::createThemeMenu(QMenu *parentMenu)
+{
+    QMenu *menuTheme = parentMenu->addMenu("&Theme");
     menuTheme->setObjectName(QStringLiteral("themeMenu"));
     if (m_themeGroup) {
         menuTheme->addActions(m_themeGroup->actions());
     }
+    return menuTheme;
+}
 
-    return menuView;
+void MainWindowUi::addViewActionsToContextMenu(QMenu *menu)
+{
+    // 右键菜单平铺 View 下的动作，但不放 Profile：ImageView 已有位置相关的
+    // View profile，SpectrumView 则没有 profile 可看
+    menu->addAction(menuActionPlot);
+    menu->addAction(menuActionAxis);
+    menu->addSeparator();
+    menu->addAction(menuActionHistogram);
+    menu->addSeparator();
+    createThemeMenu(menu);
 }
 
 void MainWindowUi::createToolBar(QMainWindow *mainWindow)

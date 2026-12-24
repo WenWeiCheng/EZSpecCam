@@ -21,9 +21,8 @@ class ImageViewWidget;
 class LineViewWidget;
 class ProfileWindow;
 class HistogramWindow;
-class ScaleControlDialog;
+class PlotDialog;
 class AxisDialog;
-class DisplayStyleDialog;
 class CalibrationDialog;
 class DespikeDialog;
 class FileSaverWorker;
@@ -55,12 +54,8 @@ private slots:
     void onFrameLoaded(const LoadResult &result, const QString &filePath);
     void onFrameLoadFailed(const QString &error, const QString &filePath);
 
-    void on_scale_triggered();
     void on_axis_triggered();
-
-    void on_showAxes_triggered(bool checked);
-    void on_display_style_triggered();
-    void on_fillWindow_triggered(bool checked);
+    void on_plot_triggered();
     void on_statistics_triggered();
     void on_verticalBinning_triggered();
     void on_rowRange_triggered();
@@ -123,6 +118,12 @@ private:
     void updateToolbarState();
     void updateDisplay(const ImageData &frame, bool force = false);
     void applySpectrumAxisCalibration(const AxisCalibration &calibration);
+    //! Axis 对话框 Apply/OK 后一次性应用图像轴显示、光谱 X/Y 范围与标定
+    void applyAxisSettings(bool showImageAxes, const AxisCalibration &calibration,
+                           int xRangeMode, double xMin, double xMax,
+                           int yRangeMode, double yMin, double yMax);
+    //! 把视图当前的轴状态写回 AxisDialog（打开对话框和每次应用之后）
+    void syncAxisDialogFromViews();
     //! 从去尖峰之前的帧重建当前帧：去尖峰 → 软件垂直合并 → 更新显示
     void rebuildDespikeAndBinning(bool forceDisplay = false);
     //! 去尖峰真正生效的 1-based 闭区间；endRow 为 -1 表示到最后一行
@@ -188,9 +189,8 @@ private:
     ProfileWindow *m_profileWindow = nullptr;
     HistogramWindow *m_histogramWindow = nullptr;
     DespikeDialog *m_despikeDialog = nullptr;
-    ScaleControlDialog *m_scaleDialog = nullptr;
+    PlotDialog *m_plotDialog = nullptr;
     AxisDialog *m_axisDialog = nullptr;
-    DisplayStyleDialog *m_displayStyleDialog = nullptr;
     CalibrationDialog *m_calibrationDialog = nullptr;
 
     int m_frameCount = 0;

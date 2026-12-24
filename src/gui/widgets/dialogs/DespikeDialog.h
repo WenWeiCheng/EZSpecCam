@@ -21,7 +21,7 @@ public:
     ~DespikeDialog() override;
 
     PostProcess::DespikeParams despikeParams() const;
-    //! 写回控件，不触发 paramsChanged（和 ScaleControlDialog 的 setter 一致）
+    //! 写回控件，不触发 paramsChanged（和 PlotDialog/AxisDialog 的 setter 一致）
     void setDespikeParams(const PostProcess::DespikeParams &params);
 
     double primaryThreshold() const;

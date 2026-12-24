@@ -1,4 +1,6 @@
+#include <QCheckBox>
 #include <QComboBox>
+#include <QDoubleSpinBox>
 #include <QGroupBox>
 #include <QLabel>
 #include <QPushButton>
@@ -34,11 +36,17 @@ class TestAxisDialog : public QObject
     Q_OBJECT
 
 private slots:
-    void initTestCase() { qRegisterMetaType<AxisCalibration>("AxisCalibration"); }
+    void initTestCase()
+    {
+        qRegisterMetaType<AxisCalibration>("AxisCalibration");
+        qRegisterMetaType<AxisDialog::Settings>("AxisDialog::Settings");
+    }
     void test_indexUnitNeedsNoPoints();
     void test_calibrationControlsHiddenForIndexUnit();
     void test_wavelengthApplyFitsPolynomial();
     void test_unitsKeepSeparatePointSets();
+    void test_axisSettingsApply();
+    void test_axisSettingsSetters();
     void test_previewDrawsPointsAndFittedCurve();
 };
 
@@ -53,11 +61,11 @@ void TestAxisDialog::test_indexUnitNeedsNoPoints()
     QVERIFY(apply);
     QCOMPARE(combo->currentText(), QStringLiteral("Index"));
 
-    QSignalSpy spy(&dialog, &AxisDialog::calibrationApplied);
+    QSignalSpy spy(&dialog, &AxisDialog::settingsApplied);
     QTest::mouseClick(apply, Qt::LeftButton);
     QCOMPARE(spy.count(), 1);
     const AxisCalibration calibration =
-        spy.takeFirst().at(0).value<AxisCalibration>();
+        spy.takeFirst().at(0).value<AxisDialog::Settings>().calibration;
     QCOMPARE(calibration.unit(), AxisCalibration::Unit::Index);
     QCOMPARE(calibration.mapIndex(12.5), 12.5);
 }
@@ -111,11 +119,11 @@ void TestAxisDialog::test_wavelengthApplyFitsPolynomial()
     QVERIFY(table->isEnabled());
     fillQuadraticTable(table, 0.0);
 
-    QSignalSpy spy(&dialog, &AxisDialog::calibrationApplied);
+    QSignalSpy spy(&dialog, &AxisDialog::settingsApplied);
     QTest::mouseClick(apply, Qt::LeftButton);
     QCOMPARE(spy.count(), 1);
     const AxisCalibration calibration =
-        spy.takeFirst().at(0).value<AxisCalibration>();
+        spy.takeFirst().at(0).value<AxisDialog::Settings>().calibration;
     QCOMPARE(calibration.unit(), AxisCalibration::Unit::Wavelength);
     QVERIFY(qAbs(calibration.mapIndex(10.0) - 82.0) < 1e-9);
 }
@@ -132,7 +140,7 @@ void TestAxisDialog::test_unitsKeepSeparatePointSets()
 
     combo->setCurrentIndex(combo->findText(QStringLiteral("Wavelength")));
     fillQuadraticTable(table, 0.0);
-    QSignalSpy spy(&dialog, &AxisDialog::calibrationApplied);
+    QSignalSpy spy(&dialog, &AxisDialog::settingsApplied);
     QTest::mouseClick(apply, Qt::LeftButton);
     QCOMPARE(spy.count(), 1);
     spy.clear();
@@ -143,7 +151,7 @@ void TestAxisDialog::test_unitsKeepSeparatePointSets()
     QTest::mouseClick(apply, Qt::LeftButton);
     QCOMPARE(spy.count(), 1);
     const AxisCalibration wavenumber =
-        spy.takeFirst().at(0).value<AxisCalibration>();
+        spy.takeFirst().at(0).value<AxisDialog::Settings>().calibration;
     QCOMPARE(wavenumber.unit(), AxisCalibration::Unit::Wavenumber);
     QVERIFY(qAbs(wavenumber.mapIndex(10.0) - 1082.0) < 1e-9);
 
@@ -151,6 +159,86 @@ void TestAxisDialog::test_unitsKeepSeparatePointSets()
     combo->setCurrentIndex(combo->findText(QStringLiteral("Wavelength")));
     QCOMPARE(table->rowCount(), 5);
     QCOMPARE(table->item(0, 1)->text().toDouble(), 2.0);
+}
+
+void TestAxisDialog::test_axisSettingsApply()
+{
+    AxisDialog dialog;
+    auto *showAxes = dialog.findChild<QCheckBox *>(QStringLiteral("showImageAxesCheck"));
+    auto *xMode = dialog.findChild<QComboBox *>(
+        QStringLiteral("spectrumXRangeModeCombo"));
+    auto *xMin = dialog.findChild<QDoubleSpinBox *>(QStringLiteral("spectrumXMinSpin"));
+    auto *xMax = dialog.findChild<QDoubleSpinBox *>(QStringLiteral("spectrumXMaxSpin"));
+    auto *yMode = dialog.findChild<QComboBox *>(
+        QStringLiteral("spectrumYRangeModeCombo"));
+    auto *yMin = dialog.findChild<QDoubleSpinBox *>(QStringLiteral("spectrumYMinSpin"));
+    auto *yMax = dialog.findChild<QDoubleSpinBox *>(QStringLiteral("spectrumYMaxSpin"));
+    auto *apply = dialog.findChild<QPushButton *>(QStringLiteral("axisApplyButton"));
+    QVERIFY(showAxes);
+    QVERIFY(xMode);
+    QVERIFY(xMin);
+    QVERIFY(xMax);
+    QVERIFY(yMode);
+    QVERIFY(yMin);
+    QVERIFY(yMax);
+    QVERIFY(apply);
+
+    // Auto 时手动范围控件禁用
+    QVERIFY(!xMin->isEnabled());
+    QVERIFY(!xMax->isEnabled());
+    QVERIFY(!yMin->isEnabled());
+    QVERIFY(!yMax->isEnabled());
+
+    showAxes->setChecked(true);
+    xMode->setCurrentIndex(xMode->findData(1));
+    yMode->setCurrentIndex(yMode->findData(1));
+    QVERIFY(xMin->isEnabled());
+    QVERIFY(yMin->isEnabled());
+    xMin->setValue(10.0);
+    xMax->setValue(50.0);
+    yMin->setValue(1.5);
+    yMax->setValue(6.5);
+
+    QSignalSpy spy(&dialog, &AxisDialog::settingsApplied);
+    QTest::mouseClick(apply, Qt::LeftButton);
+    QCOMPARE(spy.count(), 1);
+    const AxisDialog::Settings settings =
+        spy.takeFirst().at(0).value<AxisDialog::Settings>();
+    QVERIFY(settings.showImageAxes);
+    QCOMPARE(settings.calibration.unit(), AxisCalibration::Unit::Index);
+    QCOMPARE(settings.spectrumXRangeMode, 1);
+    QCOMPARE(settings.spectrumXMin, 10.0);
+    QCOMPARE(settings.spectrumXMax, 50.0);
+    QCOMPARE(settings.spectrumYRangeMode, 1);
+    QCOMPARE(settings.spectrumYMin, 1.5);
+    QCOMPARE(settings.spectrumYMax, 6.5);
+
+    xMode->setCurrentIndex(xMode->findData(0));
+    QVERIFY(!xMin->isEnabled());
+    QVERIFY(!xMax->isEnabled());
+}
+
+void TestAxisDialog::test_axisSettingsSetters()
+{
+    AxisDialog dialog;
+    dialog.setImageAxesVisible(true);
+    QVERIFY(dialog.imageAxesVisible());
+
+    dialog.setSpectrumXRangeMode(1);
+    QCOMPARE(dialog.spectrumXRangeMode(), 1);
+    dialog.setSpectrumManualXRange(-5.5, 20.25);
+    QCOMPARE(dialog.spectrumXMin(), -5.5);
+    QCOMPARE(dialog.spectrumXMax(), 20.25);
+
+    dialog.setSpectrumYRangeMode(1);
+    QCOMPARE(dialog.spectrumYRangeMode(), 1);
+    dialog.setSpectrumManualYRange(0.5, 1234.75);
+    QCOMPARE(dialog.spectrumYMin(), 0.5);
+    QCOMPARE(dialog.spectrumYMax(), 1234.75);
+
+    auto *xMin = dialog.findChild<QDoubleSpinBox *>(QStringLiteral("spectrumXMinSpin"));
+    QVERIFY(xMin);
+    QVERIFY(xMin->isEnabled());
 }
 
 void TestAxisDialog::test_previewDrawsPointsAndFittedCurve()

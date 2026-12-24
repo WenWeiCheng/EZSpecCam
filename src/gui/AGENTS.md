@@ -54,8 +54,7 @@ gui/
 │       ├── DespikeDialog
 │       ├── RowRangeDialog
 │       ├── AxisDialog
-│       ├── ScaleControlDialog
-│       └── DisplayStyleDialog
+│       └── PlotDialog
 ├── services/                   # No QtWidgets; unit-testable
 │   ├── AppSettings             # ONLY place with application QSettings keys
 │   ├── AxisCalibration         # Spectrum index -> wavenumber/wavelength polynomial fit + CSV
@@ -205,7 +204,7 @@ not add more logic there; extract it when you touch the file.
   into a reusable widget when another window actually needs it.
 - `CalibrationDialog` also builds its layout inline; keep it single-file unless
   it grows a reusable page. Use private `setup*Page()` helpers there too.
-- Display dialogs still emit `int` codes (`ColorMap`, `LineStyle`, scale modes).
+- `PlotDialog` still emits `int` codes (`ColorMap`, `LineStyle`, scale modes).
   Target: shared enums in `gui/types/` and enum-typed signals.
 - `MainWindow.cpp` exceeds the target size budget. Keep new behavior out of it;
   see the split targets above.

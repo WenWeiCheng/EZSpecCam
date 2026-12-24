@@ -1,4 +1,4 @@
-# View 菜单的分组（Plot / Axis 子菜单），以及主菜单与右键菜单共用同一组 QAction。
+# View 菜单的 Plot/Axis 入口，以及右键菜单平铺 View 动作（不含 Profile）。
 # MainWindowUi 只依赖 Qt Widgets，不需要把整个 GUI（含 QCustomPlot）编进来。
 add_executable(test_view_menu
     test_view_menu.cpp

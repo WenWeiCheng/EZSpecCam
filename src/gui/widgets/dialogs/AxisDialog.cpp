@@ -1,6 +1,8 @@
 #include "AxisDialog.h"
 
+#include <QCheckBox>
 #include <QComboBox>
+#include <QDoubleSpinBox>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QFormLayout>
@@ -39,7 +41,7 @@ AxisDialog::AxisDialog(QWidget *parent)
     setWindowTitle(QStringLiteral("Axis"));
     setModal(false);
     setMinimumWidth(560);
-    resize(700, 760);
+    resize(700, 840);
 
     setupUi();
     updateUnitUi();
@@ -54,7 +56,15 @@ void AxisDialog::setupUi()
 {
     QVBoxLayout *mainLayout = new QVBoxLayout(this);
 
-    QGroupBox *axisGroup = new QGroupBox(QStringLiteral("X Axis"), this);
+    QGroupBox *imageGroup = new QGroupBox(QStringLiteral("Image"), this);
+    imageGroup->setObjectName(QStringLiteral("axisImageGroup"));
+    QFormLayout *imageLayout = new QFormLayout(imageGroup);
+    m_showImageAxesCheck = new QCheckBox(QStringLiteral("Show Image Axes"), imageGroup);
+    m_showImageAxesCheck->setObjectName(QStringLiteral("showImageAxesCheck"));
+    imageLayout->addRow(m_showImageAxesCheck);
+    mainLayout->addWidget(imageGroup);
+
+    QGroupBox *axisGroup = new QGroupBox(QStringLiteral("Spectrum X Axis"), this);
     QFormLayout *axisLayout = new QFormLayout(axisGroup);
 
     m_unitCombo = new QComboBox(axisGroup);
@@ -76,7 +86,52 @@ void AxisDialog::setupUi()
     m_degreeLabel->setObjectName(QStringLiteral("polynomialDegreeLabel"));
     axisLayout->addRow(m_degreeLabel, m_degreeSpin);
 
+    m_xRangeModeCombo = new QComboBox(axisGroup);
+    m_xRangeModeCombo->setObjectName(QStringLiteral("spectrumXRangeModeCombo"));
+    m_xRangeModeCombo->addItem("Auto", 0);
+    m_xRangeModeCombo->addItem("Manual", 1);
+    axisLayout->addRow(QStringLiteral("Range:"), m_xRangeModeCombo);
+
+    m_xRangeMinSpin = new QDoubleSpinBox(axisGroup);
+    m_xRangeMinSpin->setObjectName(QStringLiteral("spectrumXMinSpin"));
+    m_xRangeMinSpin->setDecimals(2);
+    m_xRangeMinSpin->setRange(-1000000.0, 1000000.0);
+    m_xRangeMinSpin->setValue(0.0);
+    m_xRangeMaxSpin = new QDoubleSpinBox(axisGroup);
+    m_xRangeMaxSpin->setObjectName(QStringLiteral("spectrumXMaxSpin"));
+    m_xRangeMaxSpin->setDecimals(2);
+    m_xRangeMaxSpin->setRange(-1000000.0, 1000000.0);
+    m_xRangeMaxSpin->setValue(100.0);
+    QHBoxLayout *xRangeLayout = new QHBoxLayout();
+    xRangeLayout->addWidget(m_xRangeMinSpin);
+    xRangeLayout->addWidget(m_xRangeMaxSpin);
+    axisLayout->addRow(QStringLiteral("Min / Max:"), xRangeLayout);
     mainLayout->addWidget(axisGroup);
+
+    QGroupBox *yAxisGroup = new QGroupBox(QStringLiteral("Spectrum Y Axis"), this);
+    QFormLayout *yAxisLayout = new QFormLayout(yAxisGroup);
+
+    m_yRangeModeCombo = new QComboBox(yAxisGroup);
+    m_yRangeModeCombo->setObjectName(QStringLiteral("spectrumYRangeModeCombo"));
+    m_yRangeModeCombo->addItem("Auto", 0);
+    m_yRangeModeCombo->addItem("Manual", 1);
+    yAxisLayout->addRow(QStringLiteral("Range:"), m_yRangeModeCombo);
+
+    m_yRangeMinSpin = new QDoubleSpinBox(yAxisGroup);
+    m_yRangeMinSpin->setObjectName(QStringLiteral("spectrumYMinSpin"));
+    m_yRangeMinSpin->setDecimals(2);
+    m_yRangeMinSpin->setRange(-1000000.0, 1000000.0);
+    m_yRangeMinSpin->setValue(0.0);
+    m_yRangeMaxSpin = new QDoubleSpinBox(yAxisGroup);
+    m_yRangeMaxSpin->setObjectName(QStringLiteral("spectrumYMaxSpin"));
+    m_yRangeMaxSpin->setDecimals(2);
+    m_yRangeMaxSpin->setRange(-1000000.0, 1000000.0);
+    m_yRangeMaxSpin->setValue(100.0);
+    QHBoxLayout *yRangeLayout = new QHBoxLayout();
+    yRangeLayout->addWidget(m_yRangeMinSpin);
+    yRangeLayout->addWidget(m_yRangeMaxSpin);
+    yAxisLayout->addRow(QStringLiteral("Min / Max:"), yRangeLayout);
+    mainLayout->addWidget(yAxisGroup);
 
     m_calibrationGroup = new QGroupBox(QStringLiteral("Calibration Points"), this);
     m_calibrationGroup->setObjectName(QStringLiteral("axisCalibrationGroup"));
@@ -150,6 +205,12 @@ void AxisDialog::setupUi()
     });
     connect(m_degreeSpin, QOverload<int>::of(&QSpinBox::valueChanged),
             this, [this](int) { updatePreview(); });
+    connect(m_xRangeModeCombo, QOverload<int>::of(&QComboBox::currentIndexChanged),
+            this, [this](int) { updateRangeUi(); });
+    connect(m_yRangeModeCombo, QOverload<int>::of(&QComboBox::currentIndexChanged),
+            this, [this](int) { updateRangeUi(); });
+
+    updateRangeUi();
 }
 
 void AxisDialog::setupPreview()
@@ -340,6 +401,103 @@ void AxisDialog::updateUnitUi()
         adjustSize();
         resize(qMax(previousWidth, width()), height());
     }
+}
+
+void AxisDialog::updateRangeUi()
+{
+    const bool xManual = spectrumXRangeMode() == 1;
+    m_xRangeMinSpin->setEnabled(xManual);
+    m_xRangeMaxSpin->setEnabled(xManual);
+
+    const bool yManual = spectrumYRangeMode() == 1;
+    m_yRangeMinSpin->setEnabled(yManual);
+    m_yRangeMaxSpin->setEnabled(yManual);
+}
+
+void AxisDialog::setImageAxesVisible(bool visible)
+{
+    const bool signalsBlocked = m_showImageAxesCheck->blockSignals(true);
+    m_showImageAxesCheck->setChecked(visible);
+    m_showImageAxesCheck->blockSignals(signalsBlocked);
+}
+
+bool AxisDialog::imageAxesVisible() const
+{
+    return m_showImageAxesCheck->isChecked();
+}
+
+void AxisDialog::setSpectrumXRangeMode(int mode)
+{
+    const int index = m_xRangeModeCombo->findData(mode);
+    if (index < 0) {
+        return;
+    }
+    const bool signalsBlocked = m_xRangeModeCombo->blockSignals(true);
+    m_xRangeModeCombo->setCurrentIndex(index);
+    m_xRangeModeCombo->blockSignals(signalsBlocked);
+    updateRangeUi();
+}
+
+int AxisDialog::spectrumXRangeMode() const
+{
+    return m_xRangeModeCombo->currentData().toInt();
+}
+
+void AxisDialog::setSpectrumYRangeMode(int mode)
+{
+    const int index = m_yRangeModeCombo->findData(mode);
+    if (index < 0) {
+        return;
+    }
+    const bool signalsBlocked = m_yRangeModeCombo->blockSignals(true);
+    m_yRangeModeCombo->setCurrentIndex(index);
+    m_yRangeModeCombo->blockSignals(signalsBlocked);
+    updateRangeUi();
+}
+
+int AxisDialog::spectrumYRangeMode() const
+{
+    return m_yRangeModeCombo->currentData().toInt();
+}
+
+void AxisDialog::setSpectrumManualXRange(double min, double max)
+{
+    const bool minBlocked = m_xRangeMinSpin->blockSignals(true);
+    const bool maxBlocked = m_xRangeMaxSpin->blockSignals(true);
+    m_xRangeMinSpin->setValue(min);
+    m_xRangeMaxSpin->setValue(max);
+    m_xRangeMinSpin->blockSignals(minBlocked);
+    m_xRangeMaxSpin->blockSignals(maxBlocked);
+}
+
+void AxisDialog::setSpectrumManualYRange(double min, double max)
+{
+    const bool minBlocked = m_yRangeMinSpin->blockSignals(true);
+    const bool maxBlocked = m_yRangeMaxSpin->blockSignals(true);
+    m_yRangeMinSpin->setValue(min);
+    m_yRangeMaxSpin->setValue(max);
+    m_yRangeMinSpin->blockSignals(minBlocked);
+    m_yRangeMaxSpin->blockSignals(maxBlocked);
+}
+
+double AxisDialog::spectrumXMin() const
+{
+    return m_xRangeMinSpin->value();
+}
+
+double AxisDialog::spectrumXMax() const
+{
+    return m_xRangeMaxSpin->value();
+}
+
+double AxisDialog::spectrumYMin() const
+{
+    return m_yRangeMinSpin->value();
+}
+
+double AxisDialog::spectrumYMax() const
+{
+    return m_yRangeMaxSpin->value();
 }
 
 void AxisDialog::storeCurrentDataset()
@@ -546,26 +704,55 @@ bool AxisDialog::buildCalibration(AxisCalibration *calibration)
     return true;
 }
 
-void AxisDialog::onApply()
+bool AxisDialog::buildSettings(Settings *settings)
 {
     AxisCalibration calibration;
-    if (!buildCalibration(&calibration))
-    {
+    if (!buildCalibration(&calibration)) {
+        return false;
+    }
+
+    const int xMode = spectrumXRangeMode();
+    const int yMode = spectrumYRangeMode();
+    if (xMode == 1 && spectrumXMin() >= spectrumXMax()) {
+        QMessageBox::warning(this, QStringLiteral("Invalid Range"),
+                             QStringLiteral("Spectrum X axis minimum must be less than maximum."));
+        return false;
+    }
+    if (yMode == 1 && spectrumYMin() >= spectrumYMax()) {
+        QMessageBox::warning(this, QStringLiteral("Invalid Range"),
+                             QStringLiteral("Spectrum Y axis minimum must be less than maximum."));
+        return false;
+    }
+
+    settings->showImageAxes = imageAxesVisible();
+    settings->calibration = calibration;
+    settings->spectrumXRangeMode = xMode;
+    settings->spectrumXMin = spectrumXMin();
+    settings->spectrumXMax = spectrumXMax();
+    settings->spectrumYRangeMode = yMode;
+    settings->spectrumYMin = spectrumYMin();
+    settings->spectrumYMax = spectrumYMax();
+    return true;
+}
+
+void AxisDialog::onApply()
+{
+    Settings settings;
+    if (!buildSettings(&settings)) {
         return;
     }
-    emit calibrationApplied(calibration);
+    emit settingsApplied(settings);
     m_hintLabel->setText(
         QStringLiteral("Applied X axis unit: %1.")
-            .arg(AxisCalibration::unitName(calibration.unit())));
+            .arg(AxisCalibration::unitName(settings.calibration.unit())));
 }
 
 void AxisDialog::onOk()
 {
-    AxisCalibration calibration;
-    if (!buildCalibration(&calibration))
-    {
+    Settings settings;
+    if (!buildSettings(&settings)) {
         return;
     }
-    emit calibrationApplied(calibration);
+    emit settingsApplied(settings);
     accept();
 }

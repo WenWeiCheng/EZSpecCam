@@ -2,11 +2,14 @@
 #define AXISDIALOG_H
 
 #include <QDialog>
+#include <QMetaType>
 #include <QVector>
 
 #include "../../services/AxisCalibration.h"
 
+class QCheckBox;
 class QComboBox;
+class QDoubleSpinBox;
 class QGroupBox;
 class QLabel;
 class LineViewWidget;
@@ -14,19 +17,47 @@ class QPushButton;
 class QSpinBox;
 class QTableWidget;
 
-//! View -> Axis：目前只编辑光谱 X 轴单位与标定点。
+//! View -> Axis：在一个窗口里设置图像坐标轴显示与光谱 X/Y 轴。
 //!
-//! 波数和波长各自保留一份标定点，切换单位不会把一份数据当成另一份用。
-//! 对话框只负责编辑和校验；多项式拟合与 CSV 读写都在 AxisCalibration 服务里。
+//! 光谱 X 轴支持 Index / Wavenumber / Wavelength 以及标定点多项式拟合；
+//! X、Y 轴各自可选 Auto / Manual 范围。所有改动在 Apply / OK 时通过
+//! settingsApplied() 一次性交给 MainWindow，Cancel 丢弃尚未应用的改动。
 class AxisDialog : public QDialog
 {
     Q_OBJECT
 public:
+    struct Settings
+    {
+        bool showImageAxes = false;
+        AxisCalibration calibration;
+        //! 0 = Auto，1 = Manual
+        int spectrumXRangeMode = 0;
+        double spectrumXMin = 0.0;
+        double spectrumXMax = 0.0;
+        int spectrumYRangeMode = 0;
+        double spectrumYMin = 0.0;
+        double spectrumYMax = 0.0;
+    };
+
     explicit AxisDialog(QWidget *parent = nullptr);
     ~AxisDialog() override;
 
+    void setImageAxesVisible(bool visible);
+    bool imageAxesVisible() const;
+
+    void setSpectrumXRangeMode(int mode);
+    int spectrumXRangeMode() const;
+    void setSpectrumYRangeMode(int mode);
+    int spectrumYRangeMode() const;
+    void setSpectrumManualXRange(double min, double max);
+    void setSpectrumManualYRange(double min, double max);
+    double spectrumXMin() const;
+    double spectrumXMax() const;
+    double spectrumYMin() const;
+    double spectrumYMax() const;
+
 signals:
-    void calibrationApplied(const AxisCalibration &calibration);
+    void settingsApplied(const AxisDialog::Settings &settings);
 
 private slots:
     void onUnitChanged(int index);
@@ -48,16 +79,25 @@ private:
     void setupPreview();
     void updatePreview();
     void updateUnitUi();
+    void updateRangeUi();
     Dataset &datasetFor(AxisCalibration::Unit unit);
     void storeCurrentDataset();
     void loadCurrentDataset();
     void setTablePoints(const QVector<AxisCalibration::Point> &points);
     QVector<AxisCalibration::Point> tablePoints(QString *error) const;
     bool buildCalibration(AxisCalibration *calibration);
+    bool buildSettings(Settings *settings);
 
     QComboBox *m_unitCombo = nullptr;
     QLabel *m_degreeLabel = nullptr;
     QSpinBox *m_degreeSpin = nullptr;
+    QCheckBox *m_showImageAxesCheck = nullptr;
+    QComboBox *m_xRangeModeCombo = nullptr;
+    QComboBox *m_yRangeModeCombo = nullptr;
+    QDoubleSpinBox *m_xRangeMinSpin = nullptr;
+    QDoubleSpinBox *m_xRangeMaxSpin = nullptr;
+    QDoubleSpinBox *m_yRangeMinSpin = nullptr;
+    QDoubleSpinBox *m_yRangeMaxSpin = nullptr;
     QGroupBox *m_calibrationGroup = nullptr;
     QTableWidget *m_table = nullptr;
     QLabel *m_hintLabel = nullptr;
@@ -74,5 +114,7 @@ private:
     Dataset m_wavenumberDataset;
     Dataset m_wavelengthDataset;
 };
+
+Q_DECLARE_METATYPE(AxisDialog::Settings)
 
 #endif // AXISDIALOG_H

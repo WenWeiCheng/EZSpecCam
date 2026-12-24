@@ -11,9 +11,8 @@
 #include "dialogs/RowRangeDialog.h"
 #include "dialogs/CalibrationDialog.h"
 #include "dialogs/DespikeDialog.h"
-#include "dialogs/ScaleControlDialog.h"
+#include "dialogs/PlotDialog.h"
 #include "dialogs/AxisDialog.h"
-#include "dialogs/DisplayStyleDialog.h"
 #include "dialogs/CameraConfigDialog.h"
 #include "../services/AppSettings.h"
 #include "../services/FileNaming.h"
@@ -113,12 +112,13 @@ MainWindow::MainWindow(QWidget *parent)
 
     ui->setupUi(this, m_imageViewWidget, m_spectrumViewWidget);
 
-    // 两个视图的右键菜单都追加与主菜单一致的 View 子菜单
+    // 两个视图的右键菜单平铺 View 下的动作（不含 Profile），用分隔线分组
     m_imageViewWidget->setContextMenuExtender([this](QMenu *menu) {
-        menu->addMenu(ui->createViewMenu(menu));
+        menu->addSeparator();
+        ui->addViewActionsToContextMenu(menu);
     });
     m_spectrumViewWidget->setContextMenuExtender([this](QMenu *menu) {
-        menu->addMenu(ui->createViewMenu(menu));
+        ui->addViewActionsToContextMenu(menu);
     });
 
     // 状态栏那一格的内容以后统一由 updateStateLabel() 拼，初始值也从这里给，
@@ -139,14 +139,42 @@ MainWindow::MainWindow(QWidget *parent)
 
     m_appController = new AppController(nullptr);
 
-    m_scaleDialog = new ScaleControlDialog(this);
-    m_scaleDialog->setImageScaleType(0);
-    m_scaleDialog->setImageColorScaleMode(0);
-    m_scaleDialog->setSpectrumScaleType(0);
-    m_scaleDialog->setSpectrumXRangeMode(0);
-    m_scaleDialog->setSpectrumYRangeMode(0);
+    m_plotDialog = new PlotDialog(this);
+    if (m_imageViewWidget) {
+        m_plotDialog->setImageFillWindow(
+            m_imageViewWidget->fitMode() == ImageViewWidget::FitMode::FillWindow);
+        m_plotDialog->setColorScaleVisible(m_imageViewWidget->isColorScaleVisible());
+        m_plotDialog->setImageColorMap(static_cast<int>(m_imageViewWidget->colorMap()));
+    }
+    m_plotDialog->setImageIntensityScale(0);
+    m_plotDialog->setImageColorScaleMode(0);
+    m_plotDialog->setSpectrumLineStyle(0);
+    m_plotDialog->setSpectrumScaleType(0);
 
-    connect(m_scaleDialog, &ScaleControlDialog::imageScaleTypeChanged,
+    connect(m_plotDialog, &PlotDialog::imageFillWindowChanged,
+            this, [this](bool fill) {
+                if (m_imageViewWidget) {
+                    m_imageViewWidget->setFitMode(
+                        fill ? ImageViewWidget::FitMode::FillWindow
+                             : ImageViewWidget::FitMode::KeepAspectRatio);
+                }
+            });
+
+    connect(m_plotDialog, &PlotDialog::colorScaleToggled,
+            this, [this](bool visible) {
+                if (m_imageViewWidget) {
+                    m_imageViewWidget->setColorScaleVisible(visible);
+                }
+            });
+
+    connect(m_plotDialog, &PlotDialog::imageColorMapChanged,
+            this, [this](int map) {
+                if (m_imageViewWidget) {
+                    m_imageViewWidget->setColorMap(static_cast<ImageViewWidget::ColorMap>(map));
+                }
+            });
+
+    connect(m_plotDialog, &PlotDialog::imageIntensityScaleChanged,
             this, [this](int type) {
                 if (m_imageViewWidget) {
                     m_imageViewWidget->setIntensityScaleType(
@@ -155,7 +183,7 @@ MainWindow::MainWindow(QWidget *parent)
                 }
             });
 
-    connect(m_scaleDialog, &ScaleControlDialog::imageColorScaleModeChanged,
+    connect(m_plotDialog, &PlotDialog::imageColorScaleModeChanged,
             this, [this](int mode) {
                 if (m_imageViewWidget) {
                     switch (mode) {
@@ -166,7 +194,15 @@ MainWindow::MainWindow(QWidget *parent)
                 }
             });
 
-    connect(m_scaleDialog, &ScaleControlDialog::spectrumScaleTypeChanged,
+    connect(m_plotDialog, &PlotDialog::spectrumLineStyleChanged,
+            this, [this](int style) {
+                if (m_spectrumViewWidget) {
+                    m_spectrumViewWidget->setLineStyle(
+                        static_cast<LineViewWidget::LineStyle>(style));
+                }
+            });
+
+    connect(m_plotDialog, &PlotDialog::spectrumScaleTypeChanged,
             this, [this](int type) {
                 if (m_spectrumViewWidget) {
                     m_spectrumViewWidget->setScaleType(
@@ -175,82 +211,14 @@ MainWindow::MainWindow(QWidget *parent)
                 }
             });
 
-    connect(m_scaleDialog, &ScaleControlDialog::spectrumXRangeModeChanged,
-            this, [this](int mode) {
-                if (m_spectrumViewWidget) {
-                    if (mode == 1) {
-                        m_scaleDialog->setSpectrumManualXRange(
-                            m_spectrumViewWidget->currentXMin(),
-                            m_spectrumViewWidget->currentXMax());
-                        m_spectrumViewWidget->setManualXRange(
-                            m_spectrumViewWidget->currentXMin(),
-                            m_spectrumViewWidget->currentXMax());
-                    }
-                    m_spectrumViewWidget->setXAxisRangeMode(
-                        mode == 0 ? LineViewWidget::AxisRangeMode::Auto
-                                  : LineViewWidget::AxisRangeMode::Manual);
-                }
-            });
-
-    connect(m_scaleDialog, &ScaleControlDialog::spectrumYRangeModeChanged,
-            this, [this](int mode) {
-                if (m_spectrumViewWidget) {
-                    if (mode == 1) {
-                        m_scaleDialog->setSpectrumManualYRange(
-                            m_spectrumViewWidget->currentYMin(),
-                            m_spectrumViewWidget->currentYMax());
-                        m_spectrumViewWidget->setManualYRange(
-                            m_spectrumViewWidget->currentYMin(),
-                            m_spectrumViewWidget->currentYMax());
-                    }
-                    m_spectrumViewWidget->setYAxisRangeMode(
-                        mode == 0 ? LineViewWidget::AxisRangeMode::Auto
-                                  : LineViewWidget::AxisRangeMode::Manual);
-                }
-            });
-
-    connect(m_scaleDialog, &ScaleControlDialog::spectrumManualXRangeChanged,
-            this, [this](double min, double max) {
-                if (m_spectrumViewWidget) {
-                    m_spectrumViewWidget->setManualXRange(min, max);
-                }
-            });
-
-    connect(m_scaleDialog, &ScaleControlDialog::spectrumManualYRangeChanged,
-            this, [this](double min, double max) {
-                if (m_spectrumViewWidget) {
-                    m_spectrumViewWidget->setManualYRange(min, max);
-                }
-            });
-
     m_axisDialog = new AxisDialog(this);
-    connect(m_axisDialog, &AxisDialog::calibrationApplied,
-            this, &MainWindow::applySpectrumAxisCalibration);
-
-    m_displayStyleDialog = new DisplayStyleDialog(this);
-    m_displayStyleDialog->setImageColorMap(0);
-    m_displayStyleDialog->setSpectrumLineStyle(0);
-
-    connect(m_displayStyleDialog, &DisplayStyleDialog::colorScaleToggled,
-            this, [this](bool visible) {
-                if (m_imageViewWidget) {
-                    m_imageViewWidget->setColorScaleVisible(visible);
-                }
-            });
-
-    connect(m_displayStyleDialog, &DisplayStyleDialog::imageColorMapChanged,
-            this, [this](int map) {
-                if (m_imageViewWidget) {
-                    m_imageViewWidget->setColorMap(static_cast<ImageViewWidget::ColorMap>(map));
-                }
-            });
-
-    connect(m_displayStyleDialog, &DisplayStyleDialog::spectrumLineStyleChanged,
-            this, [this](int style) {
-                if (m_spectrumViewWidget) {
-                    m_spectrumViewWidget->setLineStyle(
-                        static_cast<LineViewWidget::LineStyle>(style));
-                }
+    connect(m_axisDialog, &AxisDialog::settingsApplied, this,
+            [this](const AxisDialog::Settings &settings) {
+                applyAxisSettings(settings.showImageAxes, settings.calibration,
+                                  settings.spectrumXRangeMode,
+                                  settings.spectrumXMin, settings.spectrumXMax,
+                                  settings.spectrumYRangeMode,
+                                  settings.spectrumYMin, settings.spectrumYMax);
             });
 
     connect(m_imageViewWidget, &ImageViewWidget::crosshairsCleared,
@@ -324,9 +292,6 @@ MainWindow::MainWindow(QWidget *parent)
     connect(ui->menuActionAbout, &QAction::triggered,
             this, &MainWindow::on_actionAbout_triggered);
 
-    connect(ui->menuActionShowAxes, &QAction::toggled,
-            this, &MainWindow::on_showAxes_triggered);
-
     connect(ui->menuActionThemeSystem, &QAction::triggered,
             this, [this] { setThemeMode(Theme::Mode::System); });
     connect(ui->menuActionThemeLight, &QAction::triggered,
@@ -334,9 +299,6 @@ MainWindow::MainWindow(QWidget *parent)
     connect(ui->menuActionThemeDark, &QAction::triggered,
             this, [this] { setThemeMode(Theme::Mode::Dark); });
     syncThemeMenu();
-
-    connect(ui->menuActionFillWindow, &QAction::toggled,
-            this, &MainWindow::on_fillWindow_triggered);
 
     connect(ui->menuActionStatistics, &QAction::triggered,
             this, &MainWindow::on_statistics_triggered);
@@ -360,14 +322,11 @@ MainWindow::MainWindow(QWidget *parent)
     connect(ui->menuActionDespikeSettings, &QAction::triggered,
             this, &MainWindow::on_despikeSettings_triggered);
 
-    connect(ui->menuActionScale, &QAction::triggered,
-            this, &MainWindow::on_scale_triggered);
+    connect(ui->menuActionPlot, &QAction::triggered,
+            this, &MainWindow::on_plot_triggered);
 
     connect(ui->menuActionAxis, &QAction::triggered,
             this, &MainWindow::on_axis_triggered);
-
-    connect(ui->menuActionDisplayStyle, &QAction::triggered,
-            this, &MainWindow::on_display_style_triggered);
 
     connect(ui->toolbarActionConfig, &QAction::triggered,
             this, &MainWindow::on_actionConfig_triggered);
@@ -1306,21 +1265,22 @@ void MainWindow::requestStartCapture(int captureCount)
         Q_ARG(int, captureCount));
 }
 
-void MainWindow::on_scale_triggered()
-{
-    if (m_scaleDialog) {
-        m_scaleDialog->show();
-        m_scaleDialog->raise();
-        m_scaleDialog->activateWindow();
-    }
-}
-
 void MainWindow::on_axis_triggered()
 {
     if (m_axisDialog) {
+        syncAxisDialogFromViews();
         m_axisDialog->show();
         m_axisDialog->raise();
         m_axisDialog->activateWindow();
+    }
+}
+
+void MainWindow::on_plot_triggered()
+{
+    if (m_plotDialog) {
+        m_plotDialog->show();
+        m_plotDialog->raise();
+        m_plotDialog->activateWindow();
     }
 }
 
@@ -1340,34 +1300,74 @@ void MainWindow::applySpectrumAxisCalibration(const AxisCalibration &calibration
             });
     }
     m_spectrumViewWidget->setXAxisLabel(AxisCalibration::axisLabel(calibration.unit()));
-
-    // 手动 X 范围是用旧单位填的数值，换单位后继续沿用只会把曲线挤出画面，
-    // 所以回到自动范围；Scale 对话框里的模式下拉框要同步过去。
-    if (m_spectrumViewWidget->xAxisRangeMode() == LineViewWidget::AxisRangeMode::Manual) {
-        m_spectrumViewWidget->setXAxisRangeMode(LineViewWidget::AxisRangeMode::Auto);
-        if (m_scaleDialog) {
-            m_scaleDialog->setSpectrumXRangeMode(0);
-        }
-    }
-    m_spectrumViewWidget->resetZoom();
     showStatusMessage(
         tr("Spectrum X axis: %1").arg(AxisCalibration::unitName(calibration.unit())));
 }
 
-void MainWindow::on_display_style_triggered()
-{
-    if (m_displayStyleDialog) {
-        m_displayStyleDialog->show();
-        m_displayStyleDialog->raise();
-        m_displayStyleDialog->activateWindow();
-    }
-}
-
-void MainWindow::on_showAxes_triggered(bool checked)
+void MainWindow::applyAxisSettings(bool showImageAxes, const AxisCalibration &calibration,
+                                   int xRangeMode, double xMin, double xMax,
+                                   int yRangeMode, double yMin, double yMax)
 {
     if (m_imageViewWidget) {
-        m_imageViewWidget->setAxesVisible(checked);
+        m_imageViewWidget->setAxesVisible(showImageAxes);
     }
+
+    // 换单位后，手动范围的数值还是旧单位下的，不能继续沿用
+    const AxisCalibration::Unit previousUnit = m_spectrumAxisCalibration.unit();
+    applySpectrumAxisCalibration(calibration);
+    const bool unitChanged = calibration.unit() != previousUnit;
+
+    if (m_spectrumViewWidget) {
+        const bool xManual = (xRangeMode == 1) && !unitChanged;
+        if (xManual) {
+            m_spectrumViewWidget->setManualXRange(xMin, xMax);
+        }
+        m_spectrumViewWidget->setXAxisRangeMode(
+            xManual ? LineViewWidget::AxisRangeMode::Manual
+                    : LineViewWidget::AxisRangeMode::Auto);
+
+        if (yRangeMode == 1) {
+            m_spectrumViewWidget->setManualYRange(yMin, yMax);
+        }
+        m_spectrumViewWidget->setYAxisRangeMode(
+            yRangeMode == 1 ? LineViewWidget::AxisRangeMode::Manual
+                            : LineViewWidget::AxisRangeMode::Auto);
+        m_spectrumViewWidget->resetZoom();
+    }
+
+    syncAxisDialogFromViews();
+}
+
+void MainWindow::syncAxisDialogFromViews()
+{
+    if (!m_axisDialog) {
+        return;
+    }
+
+    if (m_imageViewWidget) {
+        m_axisDialog->setImageAxesVisible(m_imageViewWidget->axesVisible());
+    }
+    if (!m_spectrumViewWidget) {
+        return;
+    }
+
+    const bool xManual =
+        m_spectrumViewWidget->xAxisRangeMode() == LineViewWidget::AxisRangeMode::Manual;
+    const double xMin = xManual ? m_spectrumViewWidget->manualXMin()
+                                : m_spectrumViewWidget->currentXMin();
+    const double xMax = xManual ? m_spectrumViewWidget->manualXMax()
+                                : m_spectrumViewWidget->currentXMax();
+    m_axisDialog->setSpectrumManualXRange(xMin, xMax);
+    m_axisDialog->setSpectrumXRangeMode(xManual ? 1 : 0);
+
+    const bool yManual =
+        m_spectrumViewWidget->yAxisRangeMode() == LineViewWidget::AxisRangeMode::Manual;
+    const double yMin = yManual ? m_spectrumViewWidget->manualYMin()
+                                : m_spectrumViewWidget->currentYMin();
+    const double yMax = yManual ? m_spectrumViewWidget->manualYMax()
+                                : m_spectrumViewWidget->currentYMax();
+    m_axisDialog->setSpectrumManualYRange(yMin, yMax);
+    m_axisDialog->setSpectrumYRangeMode(yManual ? 1 : 0);
 }
 
 void MainWindow::restoreTheme()
@@ -1409,15 +1409,6 @@ void MainWindow::syncThemeMenu()
         case Theme::Mode::System:
             ui->menuActionThemeSystem->setChecked(true);
             break;
-    }
-}
-
-void MainWindow::on_fillWindow_triggered(bool checked)
-{
-    if (m_imageViewWidget) {
-        m_imageViewWidget->setFitMode(
-            checked ? ImageViewWidget::FitMode::FillWindow
-                    : ImageViewWidget::FitMode::KeepAspectRatio);
     }
 }
 

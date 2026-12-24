@@ -25,9 +25,8 @@ public:
     void setupUi(QMainWindow *mainWindow, QWidget *imageViewWidget,
                  QWidget *spectrumViewWidget);
 
-    //! 创建一个 View 菜单。主菜单栏与右键菜单共用同一组 QAction，但每次调用
-    //! 都新建 QMenu 和子菜单对象——QMenu 不能同时挂在两个父菜单下。
-    QMenu *createViewMenu(QWidget *parent);
+    //! 把 View 下的动作（不含 Profile）平铺进右键菜单，用分隔线分组
+    void addViewActionsToContextMenu(QMenu *menu);
 
     // 十字线读数。没有十字线时传空串：标签整个隐藏，而不是留一条
     // "Crosshair: --" 占着状态栏的位置
@@ -48,12 +47,9 @@ public:
     QAction *menuActionAbout = nullptr;
     QAction *toolbarActionConfig = nullptr;
 
-    QAction *menuActionScale = nullptr;
+    QAction *menuActionPlot = nullptr;
     QAction *menuActionAxis = nullptr;
 
-    QAction *menuActionShowAxes = nullptr;
-    QAction *menuActionFillWindow = nullptr;
-    QAction *menuActionDisplayStyle = nullptr;
     QAction *menuActionProfile = nullptr;
     QAction *menuActionHistogram = nullptr;
 
@@ -83,6 +79,9 @@ private:
     void createMenuBar(QMainWindow *mainWindow);
     void createToolBar(QMainWindow *mainWindow);
     void createStatusBar(QMainWindow *mainWindow);
+
+    QMenu *createViewMenu(QWidget *parent);
+    QMenu *createThemeMenu(QMenu *parentMenu);
 
     QActionGroup *m_themeGroup = nullptr;
 };
