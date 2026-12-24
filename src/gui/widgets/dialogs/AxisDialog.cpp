@@ -285,7 +285,7 @@ void AxisDialog::updatePreview()
     double maxIndex = sortedPoints.first().index;
     for (const AxisCalibration::Point &point : sortedPoints)
     {
-        pointX.append(point.index);
+        pointX.append(point.index + 1.0);
         pointY.append(point.value);
         minIndex = std::min(minIndex, point.index);
         maxIndex = std::max(maxIndex, point.index);
@@ -324,7 +324,7 @@ void AxisDialog::updatePreview()
         const double index = span > 0.0
             ? minIndex + span * static_cast<double>(i) / samples
             : minIndex;
-        curveX.append(index);
+        curveX.append(index + 1.0);
         curveY.append(preview.mapIndex(index));
     }
 
@@ -561,7 +561,8 @@ void AxisDialog::setTablePoints(const QVector<AxisCalibration::Point> &points)
     for (int row = 0; row < points.size(); ++row)
     {
         const AxisCalibration::Point &point = points.at(row);
-        m_table->setItem(row, 0, new QTableWidgetItem(QString::number(point.index, 'g', 15)));
+        // 表格里显示 1-based Pixel；内部 Point::index 仍是 0-based
+        m_table->setItem(row, 0, new QTableWidgetItem(QString::number(point.index + 1.0, 'g', 15)));
         m_table->setItem(row, 1, new QTableWidgetItem(QString::number(point.value, 'g', 15)));
     }
     m_table->blockSignals(signalsBlocked);
@@ -580,19 +581,19 @@ QVector<AxisCalibration::Point> AxisDialog::tablePoints(QString *error) const
         }
         bool indexOk = false;
         bool valueOk = false;
-        const double index = indexText.toDouble(&indexOk);
+        const double pixel = indexText.toDouble(&indexOk);
         const double value = valueText.toDouble(&valueOk);
         if (!indexOk || !valueOk)
         {
             if (error)
             {
-                *error = QStringLiteral("Row %1: both index and %2 must be numbers.")
+                *error = QStringLiteral("Row %1: both Pixel and %2 must be numbers.")
                              .arg(row + 1)
                              .arg(AxisCalibration::valueName(m_unit));
             }
             return {};
         }
-        points.append(AxisCalibration::Point{index, value});
+        points.append(AxisCalibration::Point{pixel - 1.0, value});
     }
     return points;
 }

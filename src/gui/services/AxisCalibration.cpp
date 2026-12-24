@@ -344,6 +344,7 @@ bool load(const QString &filePath, QVector<AxisCalibration::Point> *points,
     QVector<AxisCalibration::Point> loaded;
     int lineNumber = 0;
     bool sawData = false;
+    bool legacyZeroBased = false;
     while (!stream.atEnd())
     {
         const QString line = stream.readLine().trimmed();
@@ -374,6 +375,12 @@ bool load(const QString &filePath, QVector<AxisCalibration::Point> *points,
         // 首个数据行允许是表头；表头之后必须每行都是数字
         if (!sawData && !indexOk && !valueOk)
         {
+            // 旧版本导出的表头是 "Index,"，里面是 0-based 索引；现在的
+            // "Pixel,"（以及无表头的文件）按 1-based 读取。
+            if (indexText.compare(QStringLiteral("Index"), Qt::CaseInsensitive) == 0)
+            {
+                legacyZeroBased = true;
+            }
             continue;
         }
         if (!indexOk || !valueOk)
@@ -395,7 +402,7 @@ bool load(const QString &filePath, QVector<AxisCalibration::Point> *points,
             return false;
         }
 
-        loaded.append(AxisCalibration::Point{index, value});
+        loaded.append(AxisCalibration::Point{legacyZeroBased ? index : index - 1.0, value});
         sawData = true;
     }
 
@@ -439,7 +446,7 @@ bool save(const QString &filePath, const QVector<AxisCalibration::Point> &points
     stream << "Pixel," << AxisCalibration::valueName(unit) << '\n';
     for (const AxisCalibration::Point &point : points)
     {
-        stream << QString::number(point.index, 'g', 17) << ','
+        stream << QString::number(point.index + 1.0, 'g', 17) << ','
                << QString::number(point.value, 'g', 17) << '\n';
     }
     stream.flush();

@@ -324,7 +324,8 @@ void TestDespikePipeline::test_save_spectrum_uses_current_axis_calibration()
     QVERIFY(saveSpectrum->isEnabled());
     QVERIFY(saveSpectrumAs->isEnabled());
 
-    // 通过 Axis 对话框把 X 轴切到波长，5 个点落在 λ(i) = 2 + 3i + 0.5i² 上
+    // 通过 Axis 对话框把 X 轴切到波长，5 个点落在 λ(i) = 2 + 3i + 0.5i² 上；
+    // 表格里的 Pixel 是 1-based，所以第 i 个内部索引显示为 Pixel i+1
     auto *axisDialog = window.findChild<AxisDialog *>();
     QVERIFY(axisDialog);
     auto *unitCombo = axisDialog->findChild<QComboBox *>(
@@ -341,7 +342,7 @@ void TestDespikePipeline::test_save_spectrum_uses_current_axis_calibration()
     for (int row = 0; row < 5; ++row)
     {
         const double x = row;
-        table->setItem(row, 0, new QTableWidgetItem(QString::number(x)));
+        table->setItem(row, 0, new QTableWidgetItem(QString::number(x + 1.0)));
         table->setItem(row, 1, new QTableWidgetItem(
                                    QString::number(2.0 + 3.0 * x + 0.5 * x * x)));
     }

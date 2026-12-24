@@ -22,8 +22,10 @@ void fillQuadraticTable(QTableWidget *table, double offset)
     table->setRowCount(5);
     for (int row = 0; row < 5; ++row)
     {
+        // 表格第一列是 1-based Pixel，第二列是标定值；多项式按内部 0-based
+        // 索引拟合，这样 Pixel=1 对应第一行（内部索引 0）
         const double x = row;
-        table->setItem(row, 0, new QTableWidgetItem(QString::number(x)));
+        table->setItem(row, 0, new QTableWidgetItem(QString::number(x + 1.0)));
         table->setItem(row, 1, new QTableWidgetItem(
                                    QString::number(offset + 2.0 + 3.0 * x + 0.5 * x * x)));
     }
@@ -275,8 +277,12 @@ void TestAxisDialog::test_previewDrawsPointsAndFittedCurve()
     fillQuadraticTable(table, 0.0);
     QCoreApplication::processEvents();
 
+    // 表格和预览里的 Pixel 都从 1 开始
+    QCOMPARE(table->item(0, 0)->text().toDouble(), 1.0);
     QVERIFY(plot->hasScatterData());
     QCOMPARE(plot->scatterXData().size(), 5);
+    QCOMPARE(plot->scatterXData().first(), 1.0);
+    QCOMPARE(plot->xData().first(), 1.0);
     QVERIFY(plot->xData().size() > 100);
     QVERIFY(hint->text().contains(QStringLiteral("RMS residual")));
     QVERIFY(hint->text().contains(QStringLiteral("Degree 2")));

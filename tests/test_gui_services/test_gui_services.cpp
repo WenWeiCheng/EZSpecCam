@@ -213,6 +213,9 @@ void TestGuiServices::test_axisCalibrationCsv()
     QVERIFY(exported.open(QIODevice::ReadOnly | QIODevice::Text));
     const QString header = QString::fromUtf8(exported.readLine()).trimmed();
     QCOMPARE(header, QStringLiteral("Pixel,Wavelength"));
+    const QList<QByteArray> exportedRows = exported.readAll().split('\n');
+    QVERIFY(!exportedRows.isEmpty());
+    QCOMPARE(exportedRows.first(), QByteArray("1,400.125"));
 
     QVector<AxisCalibration::Point> loaded;
     QVERIFY2(AxisCalibrationCsv::load(path, &loaded, &error), qPrintable(error));
@@ -232,6 +235,9 @@ void TestGuiServices::test_axisCalibrationCsv()
     QVERIFY2(AxisCalibrationCsv::load(commented, &parsed, &error), qPrintable(error));
     QCOMPARE(parsed.size(), 2);
     QCOMPARE(parsed.at(1).value, 900.5);
+    // 旧表头 Index 的数据是 0-based，不能再减 1
+    QCOMPARE(parsed.at(0).index, 0.0);
+    QCOMPARE(parsed.at(1).index, 1.0);
 
     const QString malformed = dir.filePath(QStringLiteral("bad.csv"));
     QFile bad(malformed);

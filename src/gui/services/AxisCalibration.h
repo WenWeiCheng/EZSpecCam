@@ -23,6 +23,7 @@ public:
 
     struct Point
     {
+        //! 内部的 0-based 索引；界面和 CSV 里的 Pixel 是 1-based，进出时转换
         double index = 0.0;
         double value = 0.0;
     };
@@ -67,7 +68,8 @@ private:
 namespace AxisCalibrationCsv
 {
 
-//! 读取 CSV：第 1 列索引，第 2 列波长或波数。允许首行是表头，也允许 # 注释。
+//! 读取 CSV：第 1 列是 1-based Pixel，第 2 列波长或波数。允许首行是表头，也允许 # 注释。
+//! 表头为 "Index" 的旧文件按 0-based 索引读取，保持向后兼容。
 //! 解析在局部变量中完成，只有全部成功才写入 @p points。
 bool load(const QString &filePath, QVector<AxisCalibration::Point> *points,
           QString *error = nullptr);
