@@ -229,13 +229,13 @@ void TestGuiServices::test_axisCalibrationCsv()
     const QString commented = dir.filePath(QStringLiteral("comments.csv"));
     QFile comments(commented);
     QVERIFY(comments.open(QIODevice::WriteOnly | QIODevice::Text));
-    comments.write("# index, wavenumber\n\nIndex,Wavenumber\n0,1000\n1, 900.5\n");
+    comments.write("# pixel, wavenumber\n\nPixel,Wavenumber\n1,1000\n2, 900.5\n");
     comments.close();
     QVector<AxisCalibration::Point> parsed;
     QVERIFY2(AxisCalibrationCsv::load(commented, &parsed, &error), qPrintable(error));
     QCOMPARE(parsed.size(), 2);
     QCOMPARE(parsed.at(1).value, 900.5);
-    // 旧表头 Index 的数据是 0-based，不能再减 1
+    // CSV 的 Pixel 是 1-based，读进来后转成内部 0-based 索引
     QCOMPARE(parsed.at(0).index, 0.0);
     QCOMPARE(parsed.at(1).index, 1.0);
 

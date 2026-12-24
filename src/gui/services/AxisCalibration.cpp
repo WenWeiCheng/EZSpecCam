@@ -344,7 +344,6 @@ bool load(const QString &filePath, QVector<AxisCalibration::Point> *points,
     QVector<AxisCalibration::Point> loaded;
     int lineNumber = 0;
     bool sawData = false;
-    bool legacyZeroBased = false;
     while (!stream.atEnd())
     {
         const QString line = stream.readLine().trimmed();
@@ -359,7 +358,7 @@ bool load(const QString &filePath, QVector<AxisCalibration::Point> *points,
         {
             if (error)
             {
-                *error = QStringLiteral("Line %1: expected two columns (index, value).")
+                *error = QStringLiteral("Line %1: expected two columns (Pixel, value).")
                              .arg(lineNumber);
             }
             return false;
@@ -375,12 +374,6 @@ bool load(const QString &filePath, QVector<AxisCalibration::Point> *points,
         // 首个数据行允许是表头；表头之后必须每行都是数字
         if (!sawData && !indexOk && !valueOk)
         {
-            // 旧版本导出的表头是 "Index,"，里面是 0-based 索引；现在的
-            // "Pixel,"（以及无表头的文件）按 1-based 读取。
-            if (indexText.compare(QStringLiteral("Index"), Qt::CaseInsensitive) == 0)
-            {
-                legacyZeroBased = true;
-            }
             continue;
         }
         if (!indexOk || !valueOk)
@@ -402,7 +395,7 @@ bool load(const QString &filePath, QVector<AxisCalibration::Point> *points,
             return false;
         }
 
-        loaded.append(AxisCalibration::Point{legacyZeroBased ? index : index - 1.0, value});
+        loaded.append(AxisCalibration::Point{index - 1.0, value});
         sawData = true;
     }
 

@@ -69,7 +69,6 @@ namespace AxisCalibrationCsv
 {
 
 //! 读取 CSV：第 1 列是 1-based Pixel，第 2 列波长或波数。允许首行是表头，也允许 # 注释。
-//! 表头为 "Index" 的旧文件按 0-based 索引读取，保持向后兼容。
 //! 解析在局部变量中完成，只有全部成功才写入 @p points。
 bool load(const QString &filePath, QVector<AxisCalibration::Point> *points,
           QString *error = nullptr);
