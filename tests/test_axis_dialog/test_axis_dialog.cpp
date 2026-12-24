@@ -59,7 +59,7 @@ void TestAxisDialog::test_indexUnitNeedsNoPoints()
     QVERIFY(combo);
     QVERIFY(table);
     QVERIFY(apply);
-    QCOMPARE(combo->currentText(), QStringLiteral("Index"));
+    QCOMPARE(combo->currentText(), QStringLiteral("Pixel"));
 
     QSignalSpy spy(&dialog, &AxisDialog::settingsApplied);
     QTest::mouseClick(apply, Qt::LeftButton);
@@ -99,7 +99,7 @@ void TestAxisDialog::test_calibrationControlsHiddenForIndexUnit()
     QVERIFY(!plot->isHidden());
     QVERIFY(dialog.height() > compactHeight);
 
-    combo->setCurrentIndex(combo->findText(QStringLiteral("Index")));
+    combo->setCurrentIndex(combo->findText(QStringLiteral("Pixel")));
     QVERIFY(group->isHidden());
     QVERIFY(degree->isHidden());
     QVERIFY(plot->isHidden());

@@ -7,7 +7,7 @@
 
 //! 光谱横轴标定：把原始像素索引映射到波数 / 波长。
 //!
-//! 单位是 Index 时不需要标定，mapIndex() 原样返回索引。波数和波长都用
+//! 单位是 Index（界面显示为 Pixel）时不需要标定，mapIndex() 原样返回索引。波数和波长都用
 //! 用户给出的 (index, value) 点做最小二乘多项式拟合。多项式次数由调用方
 //! 指定；至少需要 5 个点（无论次数高低），这样标定结果不会只被 2、3 个
 //! 点唯一确定。
@@ -72,7 +72,7 @@ namespace AxisCalibrationCsv
 bool load(const QString &filePath, QVector<AxisCalibration::Point> *points,
           QString *error = nullptr);
 
-//! 导出标定点，带 "Index,<unit>" 表头。可被 load() 重新读回。
+//! 导出标定点，带 "Pixel,<unit>" 表头。可被 load() 重新读回。
 bool save(const QString &filePath, const QVector<AxisCalibration::Point> &points,
           AxisCalibration::Unit unit, QString *error = nullptr);
 

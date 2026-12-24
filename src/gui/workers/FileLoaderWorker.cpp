@@ -92,7 +92,9 @@ bool FileLoaderWorker::loadCsv(const QString &filePath, ImageData &out, QString 
         return false;
     }
 
-    if (lines.first().startsWith(QStringLiteral("Index,"))) {
+    // 未标定的光谱横轴以前叫 Index，现在界面显示为 Pixel；旧文件仍要能读。
+    if (lines.first().startsWith(QStringLiteral("Index,"))
+        || lines.first().startsWith(QStringLiteral("Pixel,"))) {
         QVector<quint64> spectrum;
         for (int i = 1; i < lines.size(); ++i) {
             const QStringList parts = lines[i].split(',');

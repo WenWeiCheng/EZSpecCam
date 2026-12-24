@@ -295,13 +295,13 @@ QString AxisCalibration::unitName(Unit unit)
     switch (unit)
     {
         case Unit::Index:
-            return QStringLiteral("Index");
+            return QStringLiteral("Pixel");
         case Unit::Wavenumber:
             return QStringLiteral("Wavenumber");
         case Unit::Wavelength:
             return QStringLiteral("Wavelength");
     }
-    return QStringLiteral("Index");
+    return QStringLiteral("Pixel");
 }
 
 QString AxisCalibration::valueName(Unit unit)
@@ -436,7 +436,7 @@ bool save(const QString &filePath, const QVector<AxisCalibration::Point> &points
     }
 
     QTextStream stream(&file);
-    stream << "Index," << AxisCalibration::valueName(unit) << '\n';
+    stream << "Pixel," << AxisCalibration::valueName(unit) << '\n';
     for (const AxisCalibration::Point &point : points)
     {
         stream << QString::number(point.index, 'g', 17) << ','

@@ -150,7 +150,7 @@ void AxisDialog::setupUi()
     m_table = new QTableWidget(0, 2, m_calibrationGroup);
     m_table->setObjectName(QStringLiteral("axisCalibrationTable"));
     m_table->setHorizontalHeaderLabels(
-        QStringList{QStringLiteral("Index"),
+        QStringList{QStringLiteral("Pixel"),
                     AxisCalibration::valueName(AxisCalibration::Unit::Wavelength)});
     m_table->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
     m_table->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);
@@ -228,7 +228,7 @@ void AxisDialog::setupPreview()
     m_preview = new LineViewWidget(m_calibrationGroup);
     m_preview->setObjectName(QStringLiteral("axisCalibrationPreview"));
     m_preview->setMinimumHeight(240);
-    m_preview->setXAxisLabel(QStringLiteral("Index"));
+    m_preview->setXAxisLabel(QStringLiteral("Pixel"));
     m_preview->setYAxisLabel(
         AxisCalibration::valueName(AxisCalibration::Unit::Wavelength));
 }
@@ -398,7 +398,7 @@ void AxisDialog::updateUnitUi()
     m_degreeLabel->setVisible(needsCalibration);
     m_degreeSpin->setVisible(needsCalibration);
     m_table->setHorizontalHeaderLabels(
-        QStringList{QStringLiteral("Index"), AxisCalibration::valueName(m_unit)});
+        QStringList{QStringLiteral("Pixel"), AxisCalibration::valueName(m_unit)});
     if (m_preview)
     {
         m_preview->setVisible(needsCalibration);

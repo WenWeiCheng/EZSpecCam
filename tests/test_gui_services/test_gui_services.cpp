@@ -183,6 +183,10 @@ void TestGuiServices::test_axisCalibrationFit()
     QVERIFY(qAbs(calibration.mapIndex(x) - expected) < 1e-7);
 
     // Index 不需要标定点，原样返回索引
+    QCOMPARE(AxisCalibration::unitName(AxisCalibration::Unit::Index),
+             QStringLiteral("Pixel"));
+    QCOMPARE(AxisCalibration::axisLabel(AxisCalibration::Unit::Index),
+             QStringLiteral("Pixel"));
     QVERIFY(calibration.fit(AxisCalibration::Unit::Index, {}, 0, &error));
     QCOMPARE(calibration.unit(), AxisCalibration::Unit::Index);
     QCOMPARE(calibration.mapIndex(123.5), 123.5);
@@ -208,7 +212,7 @@ void TestGuiServices::test_axisCalibrationCsv()
     QFile exported(path);
     QVERIFY(exported.open(QIODevice::ReadOnly | QIODevice::Text));
     const QString header = QString::fromUtf8(exported.readLine()).trimmed();
-    QCOMPARE(header, QStringLiteral("Index,Wavelength"));
+    QCOMPARE(header, QStringLiteral("Pixel,Wavelength"));
 
     QVector<AxisCalibration::Point> loaded;
     QVERIFY2(AxisCalibrationCsv::load(path, &loaded, &error), qPrintable(error));

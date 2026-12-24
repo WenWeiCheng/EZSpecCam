@@ -12,7 +12,7 @@
 namespace SpectrumCsvExporter
 {
 
-//! @p xLabel is the CSV header of the x column ("Index", "Wavelength", ...).
+//! @p xLabel is the CSV header of the x column ("Pixel", "Wavelength", ...).
 bool write(const QString &filePath, const QVector<double> &xValues,
            const QVector<double> &intensity, const QString &xLabel,
            QString *error = nullptr);
