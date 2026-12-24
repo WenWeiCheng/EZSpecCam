@@ -9,6 +9,8 @@
 #include <QSharedPointer>
 #include <QImage>
 
+#include <atomic>
+
 #include "ICameraDriver.h"
 #include "CameraTypes.h"
 #include "PluginLoader.h"
@@ -355,7 +357,7 @@ private:
     bool ensureDirectoryExists(const QString &dirPath);
 
     // State
-    CameraState m_state = CameraState::Disconnected;
+    std::atomic<CameraState> m_state{ CameraState::Disconnected };
     ICameraDriver *m_driver = nullptr;
     QString m_cameraId;
     CameraError m_lastError;

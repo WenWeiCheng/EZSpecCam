@@ -313,12 +313,28 @@ void Hk16011Driver::reportSdkError(const QString &context, int code)
 
 QStringList Hk16011Driver::enumerate()
 {
+    QMutexLocker locker(&m_mutex);
+
+    // 已连接（或正在连接）时设备已经由当前 handle 占用：扫描插件时不能
+    // 再 HK16011_Open 一次。第二份 handle 既可能让正在采集/遥测的 SDK 调用
+    // 和扫描并发，也会因为接口已被占用而误报“找不到相机”。此时直接回报
+    // 当前相机，不需要再碰设备。
+    if (m_device) {
+        const QString cameraId = m_connectedCameraId.isEmpty() ? hk16011CameraId()
+                                                               : m_connectedCameraId;
+        return QStringList{ cameraId };
+    }
+
     // The SDK has no separate discovery call, so enumerate() opens the device
     // and closes it again. That costs ~365 ms — almost all of it in the 35 UART
     // round trips HK16011_Open spends priming its parameter cache (LISTPARAMS
     // plus one GETINFO per parameter at 115200 baud) — and enumerate() runs on
     // every scan: at start-up and again on each "Scan Plugins" click, on the
     // thread that also forwards frameReady() from the driver.
+    //
+    // The lock also serializes this open/close against parameter reads and
+    // capture commands from other threads: the SDK allows only one host call
+    // at a time.
     //
     // Worth knowing when this is slow: an open failure makes the camera simply
     // not appear in the list, and PluginLoader ignores the return value of

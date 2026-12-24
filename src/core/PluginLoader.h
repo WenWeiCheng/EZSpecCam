@@ -5,6 +5,7 @@
 #include <QVector>
 
 #include <functional>
+#include <optional>
 
 class ICameraDriver;
 
@@ -26,8 +27,10 @@ void setLoadFailedCallback(LoadFailedCallback cb);
 void setScanProgressCallback(ScanProgressCallback cb);
 int  scanDefaultRoots();
 int  scan(const QStringList &roots);
-const QVector<Entry> &entries();
-const Entry *findByCamera(const QString &cameraId);
+//! 返回一份快照；扫描线程增删插件时不会把调用方手里的快照改掉
+QVector<Entry> entries();
+//! 返回入口的副本；扫描线程替换列表时调用方手里的副本仍然有效
+std::optional<Entry> findByCamera(const QString &cameraId);
 QStringList enumerateCameras();
 void unloadAll();
 

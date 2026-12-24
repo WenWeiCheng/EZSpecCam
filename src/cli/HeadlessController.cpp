@@ -164,7 +164,7 @@ int run(const HeadlessOptions &opts)
         return 1;
     }
 
-    const app::plugins::Entry *entry = app::plugins::findByCamera(opts.cameraId);
+    const std::optional<app::plugins::Entry> entry = app::plugins::findByCamera(opts.cameraId);
     if (!entry) { qCritical().noquote() << "Camera not found:" << opts.cameraId; return 1; }
     ICameraDriver *driver = entry->instance;
     if (!driver) { qCritical() << "Driver instance null"; return 1; }

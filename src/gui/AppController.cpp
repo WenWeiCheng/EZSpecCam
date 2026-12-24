@@ -75,7 +75,7 @@ bool AppController::hasPlugins() const
 bool AppController::connectCamera(const QString &cameraId)
 {
     if (!canConnect()) {
-        qWarning() << "AppController: Cannot connect - current state:" << static_cast<int>(m_state);
+        qWarning() << "AppController: Cannot connect - current state:" << static_cast<int>(m_state.load());
         emit errorOccurred(CameraError::makeError(
             CameraError::Code::StateInvalid,
             "Cannot connect: Already connected or invalid state"));
@@ -94,7 +94,7 @@ bool AppController::connectCamera(const QString &cameraId)
     enterConnectingState();
     m_cameraId = cameraId;
 
-    const app::plugins::Entry *pluginInfo = app::plugins::findByCamera(cameraId);
+    const std::optional<app::plugins::Entry> pluginInfo = app::plugins::findByCamera(cameraId);
     if (!pluginInfo) {
         enterErrorState(CameraError::makeError(
             CameraError::Code::PluginLoadFailed,
@@ -144,7 +144,7 @@ void AppController::disconnectCamera()
         return;
     }
 
-    if (m_state == CameraState::Acquiring) {
+    if (m_state.load() == CameraState::Acquiring) {
         stopCapture();
     }
 
@@ -156,17 +156,17 @@ void AppController::disconnectCamera()
 
 bool AppController::isConnected() const
 {
-    return m_state == CameraState::Connected;
+    return m_state.load() == CameraState::Connected;
 }
 
 bool AppController::isActive() const
 {
-    return m_state == CameraState::Connected || m_state == CameraState::Acquiring;
+    return m_state.load() == CameraState::Connected || m_state.load() == CameraState::Acquiring;
 }
 
 bool AppController::hasError() const
 {
-    return m_state == CameraState::Error;
+    return m_state.load() == CameraState::Error;
 }
 
 QString AppController::currentCameraId() const
@@ -217,22 +217,22 @@ void AppController::stopCapture(int timeoutMs)
 
 bool AppController::canDisconnect() const
 {
-    return m_state != CameraState::Disconnected;
+    return m_state.load() != CameraState::Disconnected;
 }
 
 bool AppController::canStartCapture() const
 {
-    return m_state == CameraState::Connected;
+    return m_state.load() == CameraState::Connected;
 }
 
 bool AppController::canStopCapture() const
 {
-    return m_state == CameraState::Acquiring;
+    return m_state.load() == CameraState::Acquiring;
 }
 
 bool AppController::canConfigure() const
 {
-    return m_state == CameraState::Connected;
+    return m_state.load() == CameraState::Connected;
 }
 
 void AppController::enterConnectingState()
@@ -474,22 +474,22 @@ bool AppController::loadParameters(const QString &filePath,
 
 CameraState AppController::state() const
 {
-    return m_state;
+    return m_state.load();
 }
 
 // ——— Private Helpers ———
 
 void AppController::setState(CameraState newState)
 {
-    if (m_state != newState) {
-        m_state = newState;
+    if (m_state.load() != newState) {
+        m_state.store(newState);
         emit stateChanged(newState);
     }
 }
 
 bool AppController::canConnect() const
 {
-    return m_state == CameraState::Disconnected || m_state == CameraState::Error;
+    return m_state.load() == CameraState::Disconnected || m_state.load() == CameraState::Error;
 }
 
 // ——— Parameter Management ———
@@ -668,7 +668,7 @@ void AppController::onDriverCaptureStopped(const QString &cameraId)
 void AppController::onDriverConnectionChanged(bool connected, const QString &cameraId)
 {
     Q_UNUSED(cameraId);
-    if (connected && m_state != CameraState::Connected) {
+    if (connected && m_state.load() != CameraState::Connected) {
         QStringList paramNames = m_driver->parameterNames();
         for (const QString &name : paramNames) {
             ParameterDefinition def = m_driver->parameter(name);
