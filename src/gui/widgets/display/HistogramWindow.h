@@ -43,14 +43,11 @@ public:
     int maxValue() const { return m_maxValue; }
 
 private:
-    // 「每箱取值数」的默认值 1，即一个灰度值一箱：8 位图 256 个箱、16 位图
-    // 65536 个箱，读单个灰度级上有多少像素不用再换算；想看整体分布时在窗口
-    // 上把这个数调大即可。
-    // 只在这里定一处：spin box 构造时按它 setValue，成员也按它初始化。曾经
-    // 成员和常量各写一份 10，默认值改成 1 之后 spin 早就停在 1 上，
-    // setValuesPerBin(1) 便不再发 valueChanged，成员留在 10 上——箱数和缩放
-    // 下界一起错，而且不报错
-    static constexpr int kDefaultValuesPerBin = 1;
+    // 「每箱取值数」的默认值 10：8 位图 26 个箱、16 位图 6554 个箱，
+    // 打开窗口先看到整体分布，需要细看单个灰度级时再把数值调小。
+    // 只在这里定一处：spin box 构造时按它 setValue，成员也按它初始化，避免
+    // spin box 与成员各存一个默认值，改了一处另一处没跟上。
+    static constexpr int kDefaultValuesPerBin = 10;
 
     void setupUi();
     void recompute();
