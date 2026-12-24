@@ -48,14 +48,8 @@ void PlotDialog::createImageGroup()
     m_imageColorMapCombo->addItem("Grayscale", 0);
     m_imageColorMapCombo->addItem("Hot", 1);
     m_imageColorMapCombo->addItem("Cold", 2);
-    m_imageColorMapCombo->addItem("Night", 3);
-    m_imageColorMapCombo->addItem("Candy", 4);
-    m_imageColorMapCombo->addItem("Geography", 5);
-    m_imageColorMapCombo->addItem("Ion", 6);
-    m_imageColorMapCombo->addItem("Thermal", 7);
-    m_imageColorMapCombo->addItem("Polar", 8);
-    m_imageColorMapCombo->addItem("Spectrum", 9);
-    m_imageColorMapCombo->addItem("Jet", 10);
+    m_imageColorMapCombo->addItem("Thermal", 3);
+    m_imageColorMapCombo->addItem("Spectrum", 4);
     layout->addRow("Color Map:", m_imageColorMapCombo);
 
     m_showColorScaleCheck = new QCheckBox("Show Color Scale", m_imageGroup);

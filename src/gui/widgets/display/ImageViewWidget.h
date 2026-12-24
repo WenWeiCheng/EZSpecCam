@@ -33,14 +33,8 @@ public:
         Grayscale,
         Hot,
         Cold,
-        Night,
-        Candy,
-        Geography,
-        Ion,
         Thermal,
-        Polar,
-        Spectrum,
-        Jet
+        Spectrum
     };
     Q_ENUM(ColorMap)
 

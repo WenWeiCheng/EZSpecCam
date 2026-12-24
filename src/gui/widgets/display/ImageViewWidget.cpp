@@ -29,7 +29,7 @@ constexpr int kAxesTopMargin = 15;
 constexpr int kAxesBottomMargin = 60;
 
 /**
- * 十字线。图像可以换成 Hot / Cold / Jet 等任意色图，单色线一旦落在同色像素上就
+ * 十字线。图像可以换成 Hot / Cold / Thermal 等任意色图，单色线一旦落在同色像素上就
  * 看不出来了，所以每条线画两遍：先用描边色铺一条更宽的实线，再叠上主色的虚线。
  * 描边与主色的亮度相反（亮绿配黑、暗绿配白），无论底图是亮是暗、是什么颜色，
  * 两道里总有一道能和它分开。
@@ -332,14 +332,8 @@ void ImageViewWidget::applyColorMap()
         QCPColorGradient::gpGrayscale,
         QCPColorGradient::gpHot,
         QCPColorGradient::gpCold,
-        QCPColorGradient::gpNight,
-        QCPColorGradient::gpCandy,
-        QCPColorGradient::gpGeography,
-        QCPColorGradient::gpIon,
         QCPColorGradient::gpThermal,
-        QCPColorGradient::gpPolar,
-        QCPColorGradient::gpSpectrum,
-        QCPColorGradient::gpJet
+        QCPColorGradient::gpSpectrum
     };
 
     int index = static_cast<int>(m_colorMapPreset);

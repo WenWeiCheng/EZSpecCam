@@ -314,7 +314,7 @@ private slots:
     void test_crosshair_stays_visible_on_every_colormap()
     {
         // 换色图之后十字线仍要认得出来。色图里总有一段和十字线同色（绿色线压在
-        // Jet 的绿带、Spectrum 的绿段上），主线在那里等于隐形，能把它抠出来的只有
+        // Thermal 的绿带、Spectrum 的绿段上），主线在那里等于隐形，能把它抠出来的只有
         // 描边。所以这里验的是「描边确实比底图暗下去一大截」——把描边去掉，最深
         // 像素就和底图一样亮，这个用例会失败。
         m_theme->setMode(Theme::Mode::Dark);
@@ -324,11 +324,8 @@ private slots:
 
         for (ImageViewWidget::ColorMap map :
              { ImageViewWidget::ColorMap::Grayscale, ImageViewWidget::ColorMap::Hot,
-               ImageViewWidget::ColorMap::Cold, ImageViewWidget::ColorMap::Night,
-               ImageViewWidget::ColorMap::Candy, ImageViewWidget::ColorMap::Geography,
-               ImageViewWidget::ColorMap::Ion, ImageViewWidget::ColorMap::Thermal,
-               ImageViewWidget::ColorMap::Polar, ImageViewWidget::ColorMap::Spectrum,
-               ImageViewWidget::ColorMap::Jet }) {
+               ImageViewWidget::ColorMap::Cold, ImageViewWidget::ColorMap::Thermal,
+               ImageViewWidget::ColorMap::Spectrum }) {
             ImageViewWidget widget;
             widget.resize(400, 300);
             widget.setColorScaleMode(ImageViewWidget::ColorScaleMode::Fixed8Bit);
@@ -359,7 +356,7 @@ private slots:
                 background = qMax(background, rendered.pixelColor(refX, y).lightness());
             }
 
-            // 描边要比底图暗下去一大截。底图本身很暗时（Polar 的中段只有 ~58 亮度）
+            // 描边要比底图暗下去一大截。底图本身很暗时（Spectrum 的中段只有 ~58 亮度）
             // 60 的绝对落差不可能达到，这里退化成「至少暗一半」；两种判据都能抓住
             // 「描边被去掉」的回归——那时最深像素与底图同亮度，两边都不成立。
             const bool outlineSeparates =

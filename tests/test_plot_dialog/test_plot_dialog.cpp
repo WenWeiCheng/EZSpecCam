@@ -14,6 +14,7 @@ private slots:
     void test_defaults_and_setters();
     void test_controls_emit_signals();
     void test_grouped_by_object();
+    void test_removed_color_maps_are_gone();
 };
 
 void TestPlotDialog::test_defaults_and_setters()
@@ -29,7 +30,7 @@ void TestPlotDialog::test_defaults_and_setters()
 
     dialog.setImageFillWindow(true);
     dialog.setColorScaleVisible(false);
-    dialog.setImageColorMap(10);
+    dialog.setImageColorMap(4);
     dialog.setImageIntensityScale(1);
     dialog.setImageColorScaleMode(2);
     dialog.setSpectrumLineStyle(2);
@@ -37,7 +38,7 @@ void TestPlotDialog::test_defaults_and_setters()
 
     QCOMPARE(dialog.imageFillWindow(), true);
     QCOMPARE(dialog.isColorScaleVisible(), false);
-    QCOMPARE(dialog.imageColorMap(), 10);
+    QCOMPARE(dialog.imageColorMap(), 4);
     QCOMPARE(dialog.imageIntensityScale(), 1);
     QCOMPARE(dialog.imageColorScaleMode(), 2);
     QCOMPARE(dialog.spectrumLineStyle(), 2);
@@ -80,7 +81,7 @@ void TestPlotDialog::test_controls_emit_signals()
 
     fill->setChecked(true);
     colorScale->setChecked(false);
-    colorMap->setCurrentIndex(colorMap->findData(3));
+    colorMap->setCurrentIndex(colorMap->findData(2));
     intensityScale->setCurrentIndex(intensityScale->findData(1));
     colorScaleMode->setCurrentIndex(colorScaleMode->findData(2));
     lineStyle->setCurrentIndex(lineStyle->findData(2));
@@ -91,7 +92,7 @@ void TestPlotDialog::test_controls_emit_signals()
     QCOMPARE(colorScaleSpy.count(), 1);
     QCOMPARE(colorScaleSpy.first().at(0).toBool(), false);
     QCOMPARE(mapSpy.count(), 1);
-    QCOMPARE(mapSpy.first().at(0).toInt(), 3);
+    QCOMPARE(mapSpy.first().at(0).toInt(), 2);
     QCOMPARE(intensitySpy.count(), 1);
     QCOMPARE(intensitySpy.first().at(0).toInt(), 1);
     QCOMPARE(colorModeSpy.count(), 1);
@@ -118,6 +119,25 @@ void TestPlotDialog::test_grouped_by_object()
     QVERIFY(spectrumGroup);
     QCOMPARE(imageGroup->title(), QStringLiteral("Image"));
     QCOMPARE(spectrumGroup->title(), QStringLiteral("Spectrum"));
+}
+
+void TestPlotDialog::test_removed_color_maps_are_gone()
+{
+    PlotDialog dialog;
+    auto *colorMap = dialog.findChild<QComboBox *>(
+        QStringLiteral("plotImageColorMapCombo"));
+    QVERIFY(colorMap);
+
+    QStringList names;
+    for (int i = 0; i < colorMap->count(); ++i) {
+        names.append(colorMap->itemText(i));
+    }
+    QCOMPARE(names, (QStringList{ "Grayscale", "Hot", "Cold", "Thermal", "Spectrum" }));
+    for (const QString &removed :
+         { QStringLiteral("Night"), QStringLiteral("Candy"), QStringLiteral("Geography"),
+           QStringLiteral("Ion"), QStringLiteral("Polar"), QStringLiteral("Jet") }) {
+        QCOMPARE(colorMap->findText(removed), -1);
+    }
 }
 
 QTEST_MAIN(TestPlotDialog)
