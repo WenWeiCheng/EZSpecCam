@@ -1,9 +1,9 @@
 # Example calibration file for View -> Axis
-# Column 1: detector index (0-based, same order as the spectrum X axis)
+# Column 1: detector index (1-based, same order as the spectrum X axis)
 # Column 2: wavelength in the unit you want on the X axis (here: nm)
 # Import this file with "Wavelength" selected as the X axis unit.
-Index,Wavelength
-0,400.12
+Pixel,Wavelength
+1,400.12
 250,448.34
 500,496.31
 750,543.05
