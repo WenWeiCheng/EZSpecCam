@@ -276,6 +276,26 @@ private slots:
         moveMouseOver(plot, plot->axisRect()->rect().left() + 2);
         QCOMPARE(readout->text(), QStringLiteral("X: 0.00\nY: 100.250"));
     }
+
+    void test_cursor_readout_uses_scaled_y()
+    {
+        LineViewWidget widget;
+        widget.resize(800, 600);
+        widget.setYScaleFactor(10000.0);
+
+        QVector<double> y(100, 1230000.0);
+        widget.setData(indices(100), y);
+        showLayout(&widget);
+
+        auto *plot = plotOf(&widget);
+        QVERIFY(plot);
+        QCPItemText *readout = readoutOf(plot);
+        QVERIFY(readout);
+
+        moveMouseOver(plot, plot->axisRect()->rect().center().x());
+        QVERIFY(readout->visible());
+        QCOMPARE(valueInReadout(readout), 123.0);
+    }
 };
 
 QTEST_MAIN(TestSpectrumCursor)

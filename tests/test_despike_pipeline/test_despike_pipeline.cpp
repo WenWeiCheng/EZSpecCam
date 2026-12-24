@@ -498,6 +498,8 @@ void TestDespikePipeline::test_axis_dialog_applies_axis_settings()
         QStringLiteral("spectrumYRangeModeCombo"));
     auto *yMin = dialog->findChild<QDoubleSpinBox *>(QStringLiteral("spectrumYMinSpin"));
     auto *yMax = dialog->findChild<QDoubleSpinBox *>(QStringLiteral("spectrumYMaxSpin"));
+    auto *yScale = dialog->findChild<QDoubleSpinBox *>(
+        QStringLiteral("spectrumYScaleFactorSpin"));
     auto *apply = dialog->findChild<QPushButton *>(QStringLiteral("axisApplyButton"));
     QVERIFY(showAxes);
     QVERIFY(xMode);
@@ -506,6 +508,7 @@ void TestDespikePipeline::test_axis_dialog_applies_axis_settings()
     QVERIFY(yMode);
     QVERIFY(yMin);
     QVERIFY(yMax);
+    QVERIFY(yScale);
     QVERIFY(apply);
 
     QVERIFY(!imageView->axesVisible());
@@ -518,6 +521,7 @@ void TestDespikePipeline::test_axis_dialog_applies_axis_settings()
     yMode->setCurrentIndex(yMode->findData(1));
     yMin->setValue(1000.0);
     yMax->setValue(2000.0);
+    yScale->setValue(1000.0);
 
     QTest::mouseClick(apply, Qt::LeftButton);
     QCoreApplication::processEvents();
@@ -529,6 +533,8 @@ void TestDespikePipeline::test_axis_dialog_applies_axis_settings()
     QCOMPARE(spectrumView->yAxisRangeMode(), LineViewWidget::AxisRangeMode::Manual);
     QCOMPARE(spectrumView->currentYMin(), 1000.0);
     QCOMPARE(spectrumView->currentYMax(), 2000.0);
+    QCOMPARE(spectrumView->yScaleFactor(), 1000.0);
+    QCOMPARE(yScale->value(), 1000.0);
 }
 
 void TestDespikePipeline::test_plot_dialog_applies_plot_settings()

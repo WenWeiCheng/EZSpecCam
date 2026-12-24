@@ -37,6 +37,8 @@ public:
         int spectrumYRangeMode = 0;
         double spectrumYMin = 0.0;
         double spectrumYMax = 0.0;
+        //! 只缩小显示值：显示 Y = 原始 Y / factor，factor >= 1
+        double spectrumYScaleFactor = 1.0;
     };
 
     explicit AxisDialog(QWidget *parent = nullptr);
@@ -55,6 +57,8 @@ public:
     double spectrumXMax() const;
     double spectrumYMin() const;
     double spectrumYMax() const;
+    void setSpectrumYScaleFactor(double factor);
+    double spectrumYScaleFactor() const;
 
 signals:
     void settingsApplied(const AxisDialog::Settings &settings);
@@ -98,6 +102,7 @@ private:
     QDoubleSpinBox *m_xRangeMaxSpin = nullptr;
     QDoubleSpinBox *m_yRangeMinSpin = nullptr;
     QDoubleSpinBox *m_yRangeMaxSpin = nullptr;
+    QDoubleSpinBox *m_yScaleFactorSpin = nullptr;
     QGroupBox *m_calibrationGroup = nullptr;
     QTableWidget *m_table = nullptr;
     QLabel *m_hintLabel = nullptr;

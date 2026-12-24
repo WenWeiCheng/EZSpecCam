@@ -202,8 +202,20 @@ void LineViewWidget::rebuildDisplayData()
 {
     m_xData = m_baseXData;
     m_yData = m_baseYData;
+    m_rawYData = m_baseYData;
     m_scatterXData = m_baseScatterXData;
     m_scatterYData = m_baseScatterYData;
+
+    // 纵轴缩放只是显示变换：画出来的曲线、光标读数和手动范围都用缩小后的值，
+    // 原始数据留在 m_rawYData 里，rawYData() 仍能取到不变的原始计数。
+    for (double &y : m_yData)
+    {
+        y /= m_yScaleFactor;
+    }
+    for (double &y : m_scatterYData)
+    {
+        y /= m_yScaleFactor;
+    }
 
     if (!m_xAxisMapping)
     {
@@ -243,6 +255,7 @@ void LineViewWidget::rebuildDisplayData()
     {
         std::reverse(m_xData.begin(), m_xData.end());
         std::reverse(m_yData.begin(), m_yData.end());
+        std::reverse(m_rawYData.begin(), m_rawYData.end());
         std::reverse(m_scatterXData.begin(), m_scatterXData.end());
         std::reverse(m_scatterYData.begin(), m_scatterYData.end());
     }
@@ -346,6 +359,11 @@ QVector<double> LineViewWidget::yData() const
     return m_yData;
 }
 
+QVector<double> LineViewWidget::rawYData() const
+{
+    return m_rawYData;
+}
+
 bool LineViewWidget::hasData() const
 {
     return m_dataValid;
@@ -359,6 +377,7 @@ void LineViewWidget::clearData()
     m_baseScatterYData.clear();
     m_xData.clear();
     m_yData.clear();
+    m_rawYData.clear();
     m_scatterXData.clear();
     m_scatterYData.clear();
     m_dataValid = false;
@@ -551,6 +570,29 @@ void LineViewWidget::setScaleType(ScaleType type)
     if (m_dataValid && !m_xData.isEmpty()) {
         applyAxisRange();
         m_plot->replot(QCustomPlot::rpQueuedReplot);
+    }
+}
+
+void LineViewWidget::setYScaleFactor(double factor)
+{
+    if (!std::isfinite(factor))
+    {
+        return;
+    }
+
+    // 只缩小：小于 1 会把坐标轴值放大，反而更难看
+    factor = qMax(1.0, factor);
+    if (m_yScaleFactor == factor)
+    {
+        return;
+    }
+
+    m_yScaleFactor = factor;
+    rebuildDisplayData();
+
+    if (m_dataValid && !m_xData.isEmpty())
+    {
+        refreshGraphData();
     }
 }
 

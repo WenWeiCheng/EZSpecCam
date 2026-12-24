@@ -218,7 +218,8 @@ MainWindow::MainWindow(QWidget *parent)
                                   settings.spectrumXRangeMode,
                                   settings.spectrumXMin, settings.spectrumXMax,
                                   settings.spectrumYRangeMode,
-                                  settings.spectrumYMin, settings.spectrumYMax);
+                                  settings.spectrumYMin, settings.spectrumYMax,
+                                  settings.spectrumYScaleFactor);
             });
 
     connect(m_imageViewWidget, &ImageViewWidget::crosshairsCleared,
@@ -425,7 +426,8 @@ void MainWindow::saveSpectrumToFile(const QString &filePath)
     }
 
     const QVector<double> x = m_spectrumViewWidget->xData();
-    const QVector<double> y = m_spectrumViewWidget->yData();
+    // Scale Factor 只改显示，保存的是未缩放的原始计数值
+    const QVector<double> y = m_spectrumViewWidget->rawYData();
     QString error;
     if (!SpectrumCsvExporter::write(
             filePath, x, y,
@@ -1306,7 +1308,8 @@ void MainWindow::applySpectrumAxisCalibration(const AxisCalibration &calibration
 
 void MainWindow::applyAxisSettings(bool showImageAxes, const AxisCalibration &calibration,
                                    int xRangeMode, double xMin, double xMax,
-                                   int yRangeMode, double yMin, double yMax)
+                                   int yRangeMode, double yMin, double yMax,
+                                   double yScaleFactor)
 {
     if (m_imageViewWidget) {
         m_imageViewWidget->setAxesVisible(showImageAxes);
@@ -1318,6 +1321,8 @@ void MainWindow::applyAxisSettings(bool showImageAxes, const AxisCalibration &ca
     const bool unitChanged = calibration.unit() != previousUnit;
 
     if (m_spectrumViewWidget) {
+        m_spectrumViewWidget->setYScaleFactor(yScaleFactor);
+
         const bool xManual = (xRangeMode == 1) && !unitChanged;
         if (xManual) {
             m_spectrumViewWidget->setManualXRange(xMin, xMax);
@@ -1368,6 +1373,7 @@ void MainWindow::syncAxisDialogFromViews()
                                 : m_spectrumViewWidget->currentYMax();
     m_axisDialog->setSpectrumManualYRange(yMin, yMax);
     m_axisDialog->setSpectrumYRangeMode(yManual ? 1 : 0);
+    m_axisDialog->setSpectrumYScaleFactor(m_spectrumViewWidget->yScaleFactor());
 }
 
 void MainWindow::restoreTheme()

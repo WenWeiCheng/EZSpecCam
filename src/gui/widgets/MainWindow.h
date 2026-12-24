@@ -118,10 +118,11 @@ private:
     void updateToolbarState();
     void updateDisplay(const ImageData &frame, bool force = false);
     void applySpectrumAxisCalibration(const AxisCalibration &calibration);
-    //! Axis 对话框 Apply/OK 后一次性应用图像轴显示、光谱 X/Y 范围与标定
+    //! Axis 对话框 Apply/OK 后一次性应用图像轴显示、光谱 X/Y 范围、纵轴缩放与标定
     void applyAxisSettings(bool showImageAxes, const AxisCalibration &calibration,
                            int xRangeMode, double xMin, double xMax,
-                           int yRangeMode, double yMin, double yMax);
+                           int yRangeMode, double yMin, double yMax,
+                           double yScaleFactor);
     //! 把视图当前的轴状态写回 AxisDialog（打开对话框和每次应用之后）
     void syncAxisDialogFromViews();
     //! 从去尖峰之前的帧重建当前帧：去尖峰 → 软件垂直合并 → 更新显示

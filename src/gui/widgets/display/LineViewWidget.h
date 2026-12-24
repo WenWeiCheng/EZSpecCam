@@ -66,7 +66,10 @@ public:
     bool hasXAxisMapping() const { return static_cast<bool>(m_xAxisMapping); }
 
     QVector<double> xData() const;
+    //! 显示用 y（已按 Scale Factor 缩小）
     QVector<double> yData() const;
+    //! 原始、未经纵轴缩放的 y，顺序与 xData() 一致；保存数据时用
+    QVector<double> rawYData() const;
     bool hasData() const;
     void clearData();
 
@@ -85,6 +88,9 @@ public:
 
     ScaleType scaleType() const { return m_scaleType; }
     void setScaleType(ScaleType type);
+    //! 纵轴显示缩放：显示值 = 原始值 / factor。factor 只能 >= 1（只缩小）
+    double yScaleFactor() const { return m_yScaleFactor; }
+    void setYScaleFactor(double factor);
 
     AxisRangeMode xAxisRangeMode() const { return m_xAxisRangeMode; }
     void setXAxisRangeMode(AxisRangeMode mode);
@@ -152,6 +158,8 @@ private:
     QVector<double> m_baseYData;
     QVector<double> m_xData;
     QVector<double> m_yData;
+    //! 与 m_xData 同序的原始 y（未除以 Scale Factor），保存数据时用
+    QVector<double> m_rawYData;
     QVector<double> m_baseScatterXData;
     QVector<double> m_baseScatterYData;
     QVector<double> m_scatterXData;
@@ -164,6 +172,7 @@ private:
     AxisRangeMode m_yAxisRangeMode = AxisRangeMode::Auto;
     LineStyle m_lineStyle = LineStyle::Line;
     ScaleType m_scaleType = ScaleType::Linear;
+    double m_yScaleFactor = 1.0;
     double m_manualXMin = 0.0;
     double m_manualXMax = 100.0;
     double m_manualYMin = 0.0;

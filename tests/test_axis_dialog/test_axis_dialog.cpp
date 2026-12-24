@@ -173,6 +173,8 @@ void TestAxisDialog::test_axisSettingsApply()
         QStringLiteral("spectrumYRangeModeCombo"));
     auto *yMin = dialog.findChild<QDoubleSpinBox *>(QStringLiteral("spectrumYMinSpin"));
     auto *yMax = dialog.findChild<QDoubleSpinBox *>(QStringLiteral("spectrumYMaxSpin"));
+    auto *yScale = dialog.findChild<QDoubleSpinBox *>(
+        QStringLiteral("spectrumYScaleFactorSpin"));
     auto *apply = dialog.findChild<QPushButton *>(QStringLiteral("axisApplyButton"));
     QVERIFY(showAxes);
     QVERIFY(xMode);
@@ -181,7 +183,12 @@ void TestAxisDialog::test_axisSettingsApply()
     QVERIFY(yMode);
     QVERIFY(yMin);
     QVERIFY(yMax);
+    QVERIFY(yScale);
     QVERIFY(apply);
+
+    QCOMPARE(yScale->value(), 1.0);
+    QCOMPARE(yScale->minimum(), 1.0);
+    QVERIFY(yScale->toolTip().contains(QStringLiteral("Only shrinks")));
 
     // Auto 时手动范围控件禁用
     QVERIFY(!xMin->isEnabled());
@@ -198,6 +205,7 @@ void TestAxisDialog::test_axisSettingsApply()
     xMax->setValue(50.0);
     yMin->setValue(1.5);
     yMax->setValue(6.5);
+    yScale->setValue(10000.0);
 
     QSignalSpy spy(&dialog, &AxisDialog::settingsApplied);
     QTest::mouseClick(apply, Qt::LeftButton);
@@ -212,6 +220,7 @@ void TestAxisDialog::test_axisSettingsApply()
     QCOMPARE(settings.spectrumYRangeMode, 1);
     QCOMPARE(settings.spectrumYMin, 1.5);
     QCOMPARE(settings.spectrumYMax, 6.5);
+    QCOMPARE(settings.spectrumYScaleFactor, 10000.0);
 
     xMode->setCurrentIndex(xMode->findData(0));
     QVERIFY(!xMin->isEnabled());
@@ -235,6 +244,12 @@ void TestAxisDialog::test_axisSettingsSetters()
     dialog.setSpectrumManualYRange(0.5, 1234.75);
     QCOMPARE(dialog.spectrumYMin(), 0.5);
     QCOMPARE(dialog.spectrumYMax(), 1234.75);
+
+    dialog.setSpectrumYScaleFactor(100.0);
+    QCOMPARE(dialog.spectrumYScaleFactor(), 100.0);
+    // 只缩小：控件本身也把下限定在 1
+    dialog.setSpectrumYScaleFactor(0.5);
+    QCOMPARE(dialog.spectrumYScaleFactor(), 1.0);
 
     auto *xMin = dialog.findChild<QDoubleSpinBox *>(QStringLiteral("spectrumXMinSpin"));
     QVERIFY(xMin);

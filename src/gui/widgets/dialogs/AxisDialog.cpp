@@ -131,6 +131,16 @@ void AxisDialog::setupUi()
     yRangeLayout->addWidget(m_yRangeMinSpin);
     yRangeLayout->addWidget(m_yRangeMaxSpin);
     yAxisLayout->addRow(QStringLiteral("Min / Max:"), yRangeLayout);
+
+    m_yScaleFactorSpin = new QDoubleSpinBox(yAxisGroup);
+    m_yScaleFactorSpin->setObjectName(QStringLiteral("spectrumYScaleFactorSpin"));
+    m_yScaleFactorSpin->setDecimals(2);
+    m_yScaleFactorSpin->setRange(1.0, 1e15);
+    m_yScaleFactorSpin->setValue(1.0);
+    m_yScaleFactorSpin->setToolTip(
+        QStringLiteral("Only shrinks Y values: displayed values are divided by this "
+                       "factor (must be >= 1). The stored data is unchanged."));
+    yAxisLayout->addRow(QStringLiteral("Scale Factor:"), m_yScaleFactorSpin);
     mainLayout->addWidget(yAxisGroup);
 
     m_calibrationGroup = new QGroupBox(QStringLiteral("Calibration Points"), this);
@@ -500,6 +510,18 @@ double AxisDialog::spectrumYMax() const
     return m_yRangeMaxSpin->value();
 }
 
+void AxisDialog::setSpectrumYScaleFactor(double factor)
+{
+    const bool signalsBlocked = m_yScaleFactorSpin->blockSignals(true);
+    m_yScaleFactorSpin->setValue(factor);
+    m_yScaleFactorSpin->blockSignals(signalsBlocked);
+}
+
+double AxisDialog::spectrumYScaleFactor() const
+{
+    return m_yScaleFactorSpin->value();
+}
+
 void AxisDialog::storeCurrentDataset()
 {
     if (m_unit == AxisCalibration::Unit::Index)
@@ -732,6 +754,7 @@ bool AxisDialog::buildSettings(Settings *settings)
     settings->spectrumYRangeMode = yMode;
     settings->spectrumYMin = spectrumYMin();
     settings->spectrumYMax = spectrumYMax();
+    settings->spectrumYScaleFactor = spectrumYScaleFactor();
     return true;
 }
 

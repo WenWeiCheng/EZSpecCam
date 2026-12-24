@@ -425,6 +425,48 @@ private slots:
         QCOMPARE(widget.xData().first(), 0.0);
         QCOMPARE(widget.yData().first(), 1.0);
     }
+
+    void test_y_scale_factor_divides_display_values()
+    {
+        LineViewWidget widget;
+        widget.resize(800, 600);
+        widget.setData({ 0.0, 1.0, 2.0 }, { 0.0, 10000.0, 20000.0 });
+
+        widget.setYScaleFactor(10000.0);
+        QCOMPARE(widget.yScaleFactor(), 10000.0);
+        QCOMPARE(widget.yData().at(1), 1.0);
+        QCOMPARE(widget.yData().at(2), 2.0);
+        // 保存仍取原始计数，不被显示缩放改掉
+        QCOMPARE(widget.rawYData().at(1), 10000.0);
+        QCOMPARE(widget.rawYData().at(2), 20000.0);
+
+        // 自动纵轴范围跟着缩小后的数据显示（跨度太小时 yPadding 兜底为 1）
+        QVERIFY(qAbs(widget.currentYMin() - (-1.0)) < 0.01);
+        QVERIFY(qAbs(widget.currentYMax() - 3.0) < 0.01);
+
+        // 手动范围也按缩小后的单位解释
+        widget.setYAxisRangeMode(LineViewWidget::AxisRangeMode::Manual);
+        widget.setManualYRange(0.5, 1.5);
+        QCOMPARE(widget.currentYMin(), 0.5);
+        QCOMPARE(widget.currentYMax(), 1.5);
+
+        // 小于 1 会把数值放大，只缩小的话按 1 处理
+        widget.setYScaleFactor(0.5);
+        QCOMPARE(widget.yScaleFactor(), 1.0);
+        QCOMPARE(widget.yData().at(2), 20000.0);
+    }
+
+    void test_y_scale_factor_applies_to_new_data()
+    {
+        LineViewWidget widget;
+        widget.resize(800, 600);
+        widget.setYScaleFactor(100.0);
+        widget.setValues(QVector<double>{ 100.0, 200.0, 300.0 });
+
+        QCOMPARE(widget.yData().first(), 1.0);
+        QCOMPARE(widget.yData().last(), 3.0);
+        QCOMPARE(widget.rawYData().last(), 300.0);
+    }
     void test_right_click_opens_menu_instead_of_resetting_zoom()
     {
         LineViewWidget widget;
