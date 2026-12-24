@@ -72,11 +72,14 @@ void AxisDialog::setupUi()
     m_degreeSpin->setRange(1, AxisCalibration::kMaxDegree);
     m_degreeSpin->setValue(2);
     m_degreeSpin->setToolTip(QStringLiteral("Degree of the least-squares polynomial"));
-    axisLayout->addRow(QStringLiteral("Polynomial Degree:"), m_degreeSpin);
+    m_degreeLabel = new QLabel(QStringLiteral("Polynomial Degree:"), axisGroup);
+    m_degreeLabel->setObjectName(QStringLiteral("polynomialDegreeLabel"));
+    axisLayout->addRow(m_degreeLabel, m_degreeSpin);
 
     mainLayout->addWidget(axisGroup);
 
     m_calibrationGroup = new QGroupBox(QStringLiteral("Calibration Points"), this);
+    m_calibrationGroup->setObjectName(QStringLiteral("axisCalibrationGroup"));
     QVBoxLayout *calibrationLayout = new QVBoxLayout(m_calibrationGroup);
 
     m_table = new QTableWidget(0, 2, m_calibrationGroup);
@@ -316,18 +319,26 @@ void AxisDialog::onUnitChanged(int index)
 
 void AxisDialog::updateUnitUi()
 {
+    // 只有波数/波长才需要标定；Index 下把整块标定区域收起来，而不是留一片灰色禁用控件
     const bool needsCalibration = m_unit != AxisCalibration::Unit::Index;
-    m_calibrationGroup->setEnabled(needsCalibration);
-    m_degreeSpin->setEnabled(needsCalibration);
+    const bool visibilityChanged = m_calibrationGroup->isHidden() == needsCalibration;
+
+    m_calibrationGroup->setVisible(needsCalibration);
+    m_degreeLabel->setVisible(needsCalibration);
+    m_degreeSpin->setVisible(needsCalibration);
     m_table->setHorizontalHeaderLabels(
         QStringList{QStringLiteral("Index"), AxisCalibration::valueName(m_unit)});
-    m_importButton->setEnabled(needsCalibration);
-    m_exportButton->setEnabled(needsCalibration);
-    m_addRowButton->setEnabled(needsCalibration);
-    m_removeRowButton->setEnabled(needsCalibration);
     if (m_preview)
     {
         m_preview->setVisible(needsCalibration);
+    }
+
+    if (visibilityChanged)
+    {
+        // 收起/展开后让对话框贴合内容，但保持用户当前的宽度
+        const int previousWidth = width();
+        adjustSize();
+        resize(qMax(previousWidth, width()), height());
     }
 }
 

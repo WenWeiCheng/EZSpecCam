@@ -56,6 +56,7 @@ private:
     bool buildCalibration(AxisCalibration *calibration);
 
     QComboBox *m_unitCombo = nullptr;
+    QLabel *m_degreeLabel = nullptr;
     QSpinBox *m_degreeSpin = nullptr;
     QGroupBox *m_calibrationGroup = nullptr;
     QTableWidget *m_table = nullptr;

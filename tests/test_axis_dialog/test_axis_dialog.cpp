@@ -1,4 +1,5 @@
 #include <QComboBox>
+#include <QGroupBox>
 #include <QLabel>
 #include <QPushButton>
 #include <QSignalSpy>
@@ -35,6 +36,7 @@ class TestAxisDialog : public QObject
 private slots:
     void initTestCase() { qRegisterMetaType<AxisCalibration>("AxisCalibration"); }
     void test_indexUnitNeedsNoPoints();
+    void test_calibrationControlsHiddenForIndexUnit();
     void test_wavelengthApplyFitsPolynomial();
     void test_unitsKeepSeparatePointSets();
     void test_previewDrawsPointsAndFittedCurve();
@@ -50,7 +52,6 @@ void TestAxisDialog::test_indexUnitNeedsNoPoints()
     QVERIFY(table);
     QVERIFY(apply);
     QCOMPARE(combo->currentText(), QStringLiteral("Index"));
-    QVERIFY(!table->isEnabled());
 
     QSignalSpy spy(&dialog, &AxisDialog::calibrationApplied);
     QTest::mouseClick(apply, Qt::LeftButton);
@@ -59,6 +60,41 @@ void TestAxisDialog::test_indexUnitNeedsNoPoints()
         spy.takeFirst().at(0).value<AxisCalibration>();
     QCOMPARE(calibration.unit(), AxisCalibration::Unit::Index);
     QCOMPARE(calibration.mapIndex(12.5), 12.5);
+}
+
+void TestAxisDialog::test_calibrationControlsHiddenForIndexUnit()
+{
+    AxisDialog dialog;
+    auto *combo = dialog.findChild<QComboBox *>(QStringLiteral("xAxisUnitCombo"));
+    auto *group = dialog.findChild<QGroupBox *>(QStringLiteral("axisCalibrationGroup"));
+    auto *degree = dialog.findChild<QSpinBox *>(QStringLiteral("polynomialDegreeSpin"));
+    auto *degreeLabel = dialog.findChild<QLabel *>(QStringLiteral("polynomialDegreeLabel"));
+    auto *plot = dialog.findChild<LineViewWidget *>(
+        QStringLiteral("axisCalibrationPreview"));
+    QVERIFY(combo);
+    QVERIFY(group);
+    QVERIFY(degree);
+    QVERIFY(degreeLabel);
+    QVERIFY(plot);
+
+    // Index 不需要标定：整个标定区域应当收起，而不是留一片灰色禁用控件
+    QVERIFY(group->isHidden());
+    QVERIFY(degree->isHidden());
+    QVERIFY(degreeLabel->isHidden());
+    QVERIFY(plot->isHidden());
+    const int compactHeight = dialog.height();
+
+    combo->setCurrentIndex(combo->findText(QStringLiteral("Wavelength")));
+    QVERIFY(!group->isHidden());
+    QVERIFY(!degree->isHidden());
+    QVERIFY(!degreeLabel->isHidden());
+    QVERIFY(!plot->isHidden());
+    QVERIFY(dialog.height() > compactHeight);
+
+    combo->setCurrentIndex(combo->findText(QStringLiteral("Index")));
+    QVERIFY(group->isHidden());
+    QVERIFY(degree->isHidden());
+    QVERIFY(plot->isHidden());
 }
 
 void TestAxisDialog::test_wavelengthApplyFitsPolynomial()
