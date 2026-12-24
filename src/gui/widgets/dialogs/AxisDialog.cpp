@@ -156,6 +156,13 @@ void AxisDialog::setupUi()
     m_table->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);
     m_table->setSelectionBehavior(QAbstractItemView::SelectRows);
     m_table->setSelectionMode(QAbstractItemView::ExtendedSelection);
+    // 默认布局会把表格压到只剩表头，五行数据都看不全；保证初始就能看到至少
+    // 五行（表头、边框另算），数据更多时仍然由滚动条处理。
+    constexpr int kVisibleRows = 5;
+    m_table->setMinimumHeight(
+        kVisibleRows * m_table->verticalHeader()->defaultSectionSize()
+        + m_table->horizontalHeader()->sizeHint().height()
+        + 2 * m_table->frameWidth());
     calibrationLayout->addWidget(m_table);
 
     setupPreview();

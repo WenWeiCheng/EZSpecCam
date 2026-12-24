@@ -47,6 +47,7 @@ private slots:
     void test_calibrationControlsHiddenForIndexUnit();
     void test_wavelengthApplyFitsPolynomial();
     void test_unitsKeepSeparatePointSets();
+    void test_point_table_shows_at_least_five_rows_by_default();
     void test_axisSettingsApply();
     void test_axisSettingsSetters();
     void test_previewDrawsPointsAndFittedCurve();
@@ -161,6 +162,25 @@ void TestAxisDialog::test_unitsKeepSeparatePointSets()
     combo->setCurrentIndex(combo->findText(QStringLiteral("Wavelength")));
     QCOMPARE(table->rowCount(), 5);
     QCOMPARE(table->item(0, 1)->text().toDouble(), 2.0);
+}
+
+void TestAxisDialog::test_point_table_shows_at_least_five_rows_by_default()
+{
+    AxisDialog dialog;
+    auto *combo = dialog.findChild<QComboBox *>(QStringLiteral("xAxisUnitCombo"));
+    auto *table = dialog.findChild<QTableWidget *>(QStringLiteral("axisCalibrationTable"));
+    QVERIFY(combo);
+    QVERIFY(table);
+
+    combo->setCurrentIndex(combo->findText(QStringLiteral("Wavelength")));
+    dialog.show();
+    QCoreApplication::processEvents();
+
+    const int rowHeight = table->verticalHeader()->defaultSectionSize();
+    QVERIFY2(table->viewport()->height() >= 5 * rowHeight,
+             qPrintable(QStringLiteral("viewport height %1 < 5 rows x %2")
+                            .arg(table->viewport()->height())
+                            .arg(rowHeight)));
 }
 
 void TestAxisDialog::test_axisSettingsApply()
