@@ -77,8 +77,12 @@ void LineViewWidget::setupPlot()
     m_plot->setInteractions(QCP::iSelectPlottables);
     m_plot->setMouseTracking(true);
     m_plot->installEventFilter(this);
-    m_plot->axisRect()->setAutoMargins(QCP::msNone);
+    // 左边距不能写死：Y 轴刻度标签的宽度会随数值范围变化，固定 80 像素
+    // 会把竖排的轴标题挤出控件。左、下两侧交给 QCustomPlot 按实际文字扩展，
+    // 最小边距保证普通数据下仍保持原来的布局。
+    m_plot->axisRect()->setAutoMargins(QCP::msLeft | QCP::msBottom);
     m_plot->axisRect()->setMargins(QMargins(80, 20, 20, 50));
+    m_plot->axisRect()->setMinimumMargins(QMargins(80, 20, 20, 50));
 
     m_plot->setNoAntialiasingOnDrag(true);
 

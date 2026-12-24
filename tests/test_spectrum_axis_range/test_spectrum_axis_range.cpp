@@ -287,6 +287,29 @@ private slots:
         QCOMPARE(right->range().upper, widget.currentYMax());
     }
 
+    void test_y_axis_label_gets_room_for_wide_tick_labels()
+    {
+        LineViewWidget widget;
+        widget.resize(800, 600);
+        widget.setYAxisLabel(QStringLiteral("Intensity"));
+
+        QVector<double> x(2), y(2);
+        x[0] = 0.0;
+        x[1] = 1.0;
+        y[0] = 0.0;
+        y[1] = 2500000.0;
+        widget.setData(x, y);
+
+        auto *plot = widget.findChild<QCustomPlot *>();
+        QVERIFY(plot);
+        plot->replot();
+
+        const QMargins margins = plot->axisRect()->margins();
+        QVERIFY(plot->axisRect()->autoMargins().testFlag(QCP::msLeft));
+        QVERIFY2(margins.left() > 80,
+                 qPrintable(QStringLiteral("left margin = %1").arg(margins.left())));
+    }
+
     void test_right_axis_follows_manual_and_zoom_ranges()
     {
         LineViewWidget widget;
