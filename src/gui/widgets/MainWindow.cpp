@@ -29,6 +29,7 @@
 #include <QCloseEvent>
 #include <QDebug>
 #include <QTimer>
+#include <QMenu>
 #include <QCoreApplication>
 #include <QFileDialog>
 #include <QStandardPaths>
@@ -111,6 +112,14 @@ MainWindow::MainWindow(QWidget *parent)
     m_spectrumViewWidget->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
 
     ui->setupUi(this, m_imageViewWidget, m_spectrumViewWidget);
+
+    // 两个视图的右键菜单都追加与主菜单一致的 View 子菜单
+    m_imageViewWidget->setContextMenuExtender([this](QMenu *menu) {
+        menu->addMenu(ui->createViewMenu(menu));
+    });
+    m_spectrumViewWidget->setContextMenuExtender([this](QMenu *menu) {
+        menu->addMenu(ui->createViewMenu(menu));
+    });
 
     // 状态栏那一格的内容以后统一由 updateStateLabel() 拼，初始值也从这里给，
     // 不再让 MainWindowUi 里写死的 "State: Disconnected" 和实际格式对不上

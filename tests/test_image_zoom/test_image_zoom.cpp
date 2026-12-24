@@ -305,6 +305,39 @@ private slots:
         QCOMPARE(plot->yAxis->range().upper, static_cast<double>(kImageHeight));
     }
 
+    void test_axes_keep_aspect_ratio_and_fit_inside_plot()
+    {
+        QScopedPointer<ImageViewWidget> widget(makeWidget());
+        auto *plot = plotOf(widget.data());
+
+        const auto verify = [&]() {
+            const QRect area = plot->axisRect()->rect();
+            QVERIFY2(area.height() > 0, "axisRect 还没有几何尺寸");
+            const double imageAspect = static_cast<double>(kImageWidth) / kImageHeight;
+            const double rectAspect = static_cast<double>(area.width()) / area.height();
+            QVERIFY2(qAbs(rectAspect - imageAspect) / imageAspect < 0.03,
+                     qPrintable(QStringLiteral("图像比例 %1 被画成 %2（%3x%4）")
+                                    .arg(imageAspect).arg(rectAspect)
+                                    .arg(area.width()).arg(area.height())));
+            // 坐标轴必须留在绘图控件内部：左边给 y 轴，下面给 x 轴，右边留一点余量
+            QVERIFY2(area.left() >= 30, "y 轴被挤出左边界");
+            QVERIFY2(plot->width() - area.right() >= 10, "右侧没有留出空间");
+            QVERIFY2(plot->height() - area.bottom() >= 30, "x 轴被挤出下边界");
+        };
+
+        widget->setAxesVisible(true);
+        plot->replot();
+        QCoreApplication::processEvents();
+        verify();
+
+        // 打开坐标轴后再改变窗口大小。旧实现会用对称居中边距覆盖掉轴边距，
+        // 图像比例虽然恢复，坐标轴却跑到窗口外
+        widget->resize(1000, 200);
+        QCoreApplication::processEvents();
+        QTest::qWait(150);
+        verify();
+    }
+
     void test_vertical_drag_leaves_view_untouched()
     {
         // 纯竖直拖动选框宽度为零，X 区间退化。此时不该出现「只改了 Y、没改 X」的半截状态

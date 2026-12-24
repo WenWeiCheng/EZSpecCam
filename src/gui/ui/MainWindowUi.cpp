@@ -84,30 +84,22 @@ void MainWindowUi::createMenuBar(QMainWindow *mainWindow)
     menuActionStatistics->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_A));
     menuAnalyse->addAction(menuActionStatistics);
 
-    QMenu *menuView = menuBar->addMenu("&View");
+    // View 的动作只创建一次；主菜单栏和右键菜单通过 createViewMenu() 共用它们
     menuActionShowAxes = new QAction("Show Image Axes", mainWindow);
     menuActionShowAxes->setCheckable(true);
     menuActionShowAxes->setChecked(false);
-    menuView->addAction(menuActionShowAxes);
 
     menuActionFillWindow = new QAction("Fill Window", mainWindow);
     menuActionFillWindow->setCheckable(true);
     menuActionFillWindow->setChecked(false);
-    menuView->addAction(menuActionFillWindow);
 
     menuActionScale = new QAction("&Scale...", mainWindow);
-    menuView->addAction(menuActionScale);
-
     menuActionAxis = new QAction("A&xis...", mainWindow);
-    menuView->addAction(menuActionAxis);
-
     menuActionDisplayStyle = new QAction("Display Style...", mainWindow);
-    menuView->addAction(menuActionDisplayStyle);
 
     menuActionProfile = new QAction("&Profile", mainWindow);
     menuActionProfile->setShortcut(QKeySequence(Qt::Key_P));
     menuActionProfile->setShortcutContext(Qt::ApplicationShortcut);
-    menuView->addAction(menuActionProfile);
 
     menuActionHistogram = new QAction("&Histogram", mainWindow);
     menuActionHistogram->setShortcut(QKeySequence(Qt::Key_H));
@@ -115,24 +107,22 @@ void MainWindowUi::createMenuBar(QMainWindow *mainWindow)
     // 直方图统计的是图像，spectrumView 模式下没有可统计的对象，
     // 等切到 imageView 再由 MainWindow::switchView 放开
     menuActionHistogram->setEnabled(false);
-    menuView->addAction(menuActionHistogram);
 
-    menuView->addSeparator();
-    QMenu *menuTheme = menuView->addMenu("&Theme");
     // 用 QActionGroup 做互斥，选中哪一项就是当前的配色来源
-    QActionGroup *themeGroup = new QActionGroup(mainWindow);
-    menuActionThemeSystem = new QAction("&Follow System", themeGroup);
+    m_themeGroup = new QActionGroup(mainWindow);
+    menuActionThemeSystem = new QAction("&Follow System", m_themeGroup);
     menuActionThemeSystem->setCheckable(true);
-    menuActionThemeLight = new QAction("&Light", themeGroup);
+    menuActionThemeLight = new QAction("&Light", m_themeGroup);
     menuActionThemeLight->setCheckable(true);
-    menuActionThemeDark = new QAction("&Dark", themeGroup);
+    menuActionThemeDark = new QAction("&Dark", m_themeGroup);
     menuActionThemeDark->setCheckable(true);
-    themeGroup->addAction(menuActionThemeSystem);
-    themeGroup->addAction(menuActionThemeLight);
-    themeGroup->addAction(menuActionThemeDark);
-    menuTheme->addActions(themeGroup->actions());
+    m_themeGroup->addAction(menuActionThemeSystem);
+    m_themeGroup->addAction(menuActionThemeLight);
+    m_themeGroup->addAction(menuActionThemeDark);
     // 默认跟着系统，设置在 MainWindow 里同步过来
     menuActionThemeSystem->setChecked(true);
+
+    menuBar->addMenu(createViewMenu(mainWindow));
 
     QMenu *menuProcess = menuBar->addMenu("&Process");
     // 菜单里的 QAction 默认不显示 tooltip，要 QMenu 显式打开
@@ -169,6 +159,38 @@ void MainWindowUi::createMenuBar(QMainWindow *mainWindow)
     QMenu *menuHelp = menuBar->addMenu("&Help");
     menuActionAbout = new QAction("&About", mainWindow);
     menuHelp->addAction(menuActionAbout);
+}
+
+QMenu *MainWindowUi::createViewMenu(QWidget *parent)
+{
+    QMenu *menuView = new QMenu("&View", parent);
+    menuView->setObjectName(QStringLiteral("viewMenu"));
+
+    QMenu *menuPlot = menuView->addMenu("&Plot");
+    menuPlot->setObjectName(QStringLiteral("plotMenu"));
+    menuPlot->addAction(menuActionFillWindow);
+    menuPlot->addSeparator();
+    menuPlot->addAction(menuActionDisplayStyle);
+
+    QMenu *menuAxis = menuView->addMenu("&Axis");
+    menuAxis->setObjectName(QStringLiteral("axisMenu"));
+    menuAxis->addAction(menuActionShowAxes);
+    menuAxis->addSeparator();
+    menuAxis->addAction(menuActionAxis);
+    menuAxis->addAction(menuActionScale);
+
+    menuView->addSeparator();
+    menuView->addAction(menuActionProfile);
+    menuView->addAction(menuActionHistogram);
+
+    menuView->addSeparator();
+    QMenu *menuTheme = menuView->addMenu("&Theme");
+    menuTheme->setObjectName(QStringLiteral("themeMenu"));
+    if (m_themeGroup) {
+        menuTheme->addActions(m_themeGroup->actions());
+    }
+
+    return menuView;
 }
 
 void MainWindowUi::createToolBar(QMainWindow *mainWindow)

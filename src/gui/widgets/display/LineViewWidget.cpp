@@ -2,7 +2,10 @@
 
 #include <QVBoxLayout>
 #include <QMouseEvent>
+#include <QContextMenuEvent>
 #include <QKeyEvent>
+#include <QAction>
+#include <QMenu>
 #include <QDebug>
 #include <algorithm>
 #include <limits>
@@ -684,10 +687,11 @@ bool LineViewWidget::eventFilter(QObject *obj, QEvent *event)
                     m_rubberBand->show();
                     return true;
                 }
-            } else if (me->button() == Qt::RightButton) {
-                resetZoom();
-                return true;
             }
+        } else if (event->type() == QEvent::ContextMenu) {
+            auto *ce = static_cast<QContextMenuEvent *>(event);
+            showContextMenu(ce->pos());
+            return true;
         } else if (event->type() == QEvent::MouseMove) {
             auto *me = static_cast<QMouseEvent *>(event);
             if (m_rubberBand->isVisible()) {
@@ -721,6 +725,33 @@ bool LineViewWidget::eventFilter(QObject *obj, QEvent *event)
         }
     }
     return QWidget::eventFilter(obj, event);
+}
+
+void LineViewWidget::setContextMenuExtender(const std::function<void(QMenu *)> &extender)
+{
+    m_contextMenuExtender = extender;
+}
+
+void LineViewWidget::showContextMenu(const QPoint &widgetPos)
+{
+    auto *menu = new QMenu(this);
+    menu->setObjectName(QStringLiteral("lineViewContextMenu"));
+
+    // 主窗口在这里追加与主菜单一致的 View 子菜单
+    if (m_contextMenuExtender) {
+        m_contextMenuExtender(menu);
+        if (!menu->actions().isEmpty()) {
+            menu->addSeparator();
+        }
+    }
+
+    QAction *resetZoomAction = menu->addAction(tr("Reset zoom"));
+    resetZoomAction->setObjectName(QStringLiteral("lineContextActionResetZoom"));
+    resetZoomAction->setEnabled(m_dataValid && !m_xData.isEmpty());
+    connect(resetZoomAction, &QAction::triggered, this, &LineViewWidget::resetZoom);
+
+    menu->setAttribute(Qt::WA_DeleteOnClose);
+    menu->popup(m_plot->mapToGlobal(widgetPos));
 }
 
 void LineViewWidget::updateCursor(double x, double y)

@@ -6,6 +6,8 @@
 #include <QAction>
 #include <QApplication>
 #include <QComboBox>
+#include <QContextMenuEvent>
+#include <QMenu>
 #include <QDateTime>
 #include <QFile>
 #include <QImage>
@@ -89,6 +91,7 @@ private slots:
     void test_row_range_limits_despike();
     void test_save_includes_despike();
     void test_save_spectrum_uses_current_axis_calibration();
+    void test_view_menu_in_context_menus();
 
 private:
     QTimer *m_modalDismiss = nullptr;
@@ -339,6 +342,87 @@ void TestDespikePipeline::test_save_spectrum_uses_current_axis_calibration()
     QCOMPARE(firstRow.size(), 2);
     QVERIFY(qAbs(firstRow.at(0).toDouble() - 2.0) < 1e-9);
     QCOMPARE(firstRow.at(1).toInt(), kBackground * kHeight);
+}
+
+void TestDespikePipeline::test_view_menu_in_context_menus()
+{
+    MainWindow window;
+    window.resize(1130, 870);
+    window.show();
+    QCoreApplication::processEvents();
+    QTest::qWait(50);
+
+    auto *imageView = window.findChild<ImageViewWidget *>();
+    auto *spectrumView = window.findChild<LineViewWidget *>();
+    QVERIFY(imageView);
+    QVERIFY(spectrumView);
+
+    deliverFrame(window, frameWithSpikes());
+    QTest::qWait(50);
+
+    QAction *showAxes = findAction(window, QStringLiteral("Show Image Axes"));
+    QAction *scale = findAction(window, QStringLiteral("Scale..."));
+    QAction *axis = findAction(window, QStringLiteral("Axis..."));
+    QAction *fillWindow = findAction(window, QStringLiteral("Fill Window"));
+    QVERIFY(showAxes);
+    QVERIFY(scale);
+    QVERIFY(axis);
+    QVERIFY(fillWindow);
+
+    // 图像视图的右键菜单里应有与主菜单一致的 View 子菜单
+    auto *imagePlot = imageView->findChild<QCustomPlot *>();
+    QVERIFY(imagePlot);
+    QContextMenuEvent imageEvent(QContextMenuEvent::Mouse, imagePlot->rect().center(),
+                                 imagePlot->mapToGlobal(imagePlot->rect().center()));
+    QCoreApplication::sendEvent(imagePlot, &imageEvent);
+    QCoreApplication::processEvents();
+
+    QMenu *imageMenu = imageView->findChild<QMenu *>(QStringLiteral("imageContextMenu"));
+    QVERIFY2(imageMenu, "ImageView 右键没有弹出菜单");
+    QMenu *imageViewMenu = imageMenu->findChild<QMenu *>(QStringLiteral("viewMenu"));
+    QVERIFY2(imageViewMenu, "ImageView 右键菜单缺少 View 子菜单");
+    QMenu *imageAxisMenu = imageViewMenu->findChild<QMenu *>(QStringLiteral("axisMenu"));
+    QMenu *imagePlotMenu = imageViewMenu->findChild<QMenu *>(QStringLiteral("plotMenu"));
+    QVERIFY2(imageAxisMenu, "View 子菜单缺少 Axis");
+    QVERIFY2(imagePlotMenu, "View 子菜单缺少 Plot");
+    QVERIFY(imageAxisMenu->actions().contains(showAxes));
+    QVERIFY(imageAxisMenu->actions().contains(scale));
+    QVERIFY(imageAxisMenu->actions().contains(axis));
+    QVERIFY(imagePlotMenu->actions().contains(fillWindow));
+    QVERIFY(!imageViewMenu->actions().contains(showAxes));
+    QVERIFY(!imageViewMenu->actions().contains(scale));
+    for (QMenu *menu : window.findChildren<QMenu *>()) {
+        menu->close();
+    }
+    QCoreApplication::processEvents();
+
+    // 打开垂直合并切到光谱视图，再右键光谱图
+    QAction *vbinAction = findAction(window, QStringLiteral("Software Vertical Binning"));
+    QVERIFY(vbinAction);
+    vbinAction->setChecked(true);
+    QCoreApplication::processEvents();
+    QCoreApplication::processEvents();
+    QVERIFY(spectrumView->hasData());
+
+    auto *spectrumPlot = spectrumView->findChild<QCustomPlot *>();
+    QVERIFY(spectrumPlot);
+    QContextMenuEvent spectrumEvent(QContextMenuEvent::Mouse, spectrumPlot->rect().center(),
+                                    spectrumPlot->mapToGlobal(spectrumPlot->rect().center()));
+    QCoreApplication::sendEvent(spectrumPlot, &spectrumEvent);
+    QCoreApplication::processEvents();
+
+    QMenu *spectrumMenu = spectrumView->findChild<QMenu *>(
+        QStringLiteral("lineViewContextMenu"));
+    QVERIFY2(spectrumMenu, "SpectrumView 右键没有弹出菜单");
+    QMenu *spectrumViewMenu = spectrumMenu->findChild<QMenu *>(QStringLiteral("viewMenu"));
+    QVERIFY2(spectrumViewMenu, "SpectrumView 右键菜单缺少 View 子菜单");
+    QMenu *spectrumPlotMenu = spectrumViewMenu->findChild<QMenu *>(QStringLiteral("plotMenu"));
+    QVERIFY2(spectrumPlotMenu, "View 子菜单缺少 Plot");
+    QVERIFY(spectrumPlotMenu->actions().contains(fillWindow));
+    auto *reset = spectrumView->findChild<QAction *>(
+        QStringLiteral("lineContextActionResetZoom"));
+    QVERIFY2(reset, "SpectrumView 右键菜单缺少 Reset zoom");
+    QVERIFY(reset->isEnabled());
 }
 
 QTEST_MAIN(TestDespikePipeline)

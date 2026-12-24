@@ -1,4 +1,7 @@
+#include <QAction>
+#include <QContextMenuEvent>
 #include <QCoreApplication>
+#include <QMenu>
 #include <QObject>
 #include <QTest>
 #include <QVector>
@@ -421,6 +424,78 @@ private slots:
         QVERIFY(!widget.hasXAxisMapping());
         QCOMPARE(widget.xData().first(), 0.0);
         QCOMPARE(widget.yData().first(), 1.0);
+    }
+    void test_right_click_opens_menu_instead_of_resetting_zoom()
+    {
+        LineViewWidget widget;
+        widget.resize(800, 600);
+        widget.show();
+
+        QVector<double> x(100), y(100);
+        for (int i = 0; i < 100; ++i) {
+            x[i] = i;
+            y[i] = i;
+        }
+        widget.setData(x, y);
+        QCoreApplication::processEvents();
+
+        auto *plot = widget.findChild<QCustomPlot *>();
+        QVERIFY(plot);
+        plot->replot();
+        QCoreApplication::processEvents();
+
+        plot->xAxis->setRange(20.0, 40.0);
+        plot->replot();
+        QCOMPARE(widget.currentXMin(), 20.0);
+
+        QContextMenuEvent event(QContextMenuEvent::Mouse, plot->rect().center(),
+                                plot->mapToGlobal(plot->rect().center()));
+        QCoreApplication::sendEvent(plot, &event);
+        QCoreApplication::processEvents();
+
+        QMenu *menu = widget.findChild<QMenu *>(QStringLiteral("lineViewContextMenu"));
+        QVERIFY2(menu, "右键没有弹出菜单");
+        // 右键只弹菜单，不能像之前那样立刻复位缩放
+        QCOMPARE(widget.currentXMin(), 20.0);
+
+        auto *reset = widget.findChild<QAction *>(
+            QStringLiteral("lineContextActionResetZoom"));
+        QVERIFY2(reset, "右键菜单缺少 Reset zoom 项");
+        QVERIFY(reset->isEnabled());
+        reset->trigger();
+        QCoreApplication::processEvents();
+        QVERIFY(widget.currentXMin() < 0.0);
+        QVERIFY(widget.currentXMax() > 99.0);
+    }
+
+    void test_context_menu_extender_adds_view_submenu()
+    {
+        LineViewWidget widget;
+        widget.resize(800, 600);
+        widget.show();
+        widget.setValues(QVector<double>{1.0, 2.0, 3.0});
+        QCoreApplication::processEvents();
+
+        widget.setContextMenuExtender([](QMenu *menu) {
+            QMenu *viewMenu = menu->addMenu(QStringLiteral("View"));
+            viewMenu->setObjectName(QStringLiteral("testViewMenu"));
+            viewMenu->addAction(QStringLiteral("Show Image Axes"));
+        });
+
+        auto *plot = widget.findChild<QCustomPlot *>();
+        QVERIFY(plot);
+        QContextMenuEvent event(QContextMenuEvent::Mouse, plot->rect().center(),
+                                plot->mapToGlobal(plot->rect().center()));
+        QCoreApplication::sendEvent(plot, &event);
+        QCoreApplication::processEvents();
+
+        QMenu *menu = widget.findChild<QMenu *>(QStringLiteral("lineViewContextMenu"));
+        QVERIFY(menu);
+        QMenu *viewMenu = menu->findChild<QMenu *>(QStringLiteral("testViewMenu"));
+        QVERIFY2(viewMenu, "右键菜单没有追加 MainWindow 提供的 View 子菜单");
+        QCOMPARE(viewMenu->actions().size(), 1);
+        QVERIFY2(widget.findChild<QAction *>(QStringLiteral("lineContextActionResetZoom")),
+                 "追加 View 子菜单后 Reset zoom 仍应保留");
     }
 };
 

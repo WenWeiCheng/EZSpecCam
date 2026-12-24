@@ -19,6 +19,13 @@ namespace {
 constexpr int kColorBarWidth = 20;
 // Never narrower than this, so the bar still reads as a bar on tiny fonts.
 constexpr int kMinColorScaleWidth = 60;
+// Space reserved for tick labels and axis titles when the axes are shown.
+// updatePlotGeometry() has to subtract these before fitting the image aspect,
+// otherwise the axes get squeezed out of the viewport by the fit margins.
+constexpr int kAxesLeftMargin = 65;
+constexpr int kAxesRightMargin = 20;
+constexpr int kAxesTopMargin = 10;
+constexpr int kAxesBottomMargin = 40;
 
 /**
  * 十字线。图像可以换成 Hot / Cold / Jet 等任意色图，单色线一旦落在同色像素上就
@@ -399,12 +406,9 @@ void ImageViewWidget::setAxesVisible(bool visible)
     m_plot->xAxis->setVisible(visible);
     m_plot->yAxis->setVisible(visible);
 
-    if (m_axesVisible) {
-        m_plot->axisRect()->setMargins(QMargins(65, 10, 20, 40));
-    } else {
-        m_plot->axisRect()->setMargins(QMargins(3, 3, 3, 3));
-    }
-
+    // 边距和等比例缩放都交给 updatePlotGeometry()：在这里单独设一次边距会把
+    // 图像比例改掉，而下一次 resize 又会把坐标轴需要的边距覆盖成对称居中边距
+    updatePlotGeometry();
     m_plot->replot(QCustomPlot::rpQueuedReplot);
 }
 
@@ -708,30 +712,41 @@ void ImageViewWidget::updatePlotGeometry()
         m_colorScalePlot->setGeometry(imageW, 0, colorScaleW, availableSize.height());
     }
 
+    // 显示坐标轴时刻度数字和轴标题要占用绘图区边缘；等比例缩放只能在扣掉
+    // 这部分之后的区域里做，否则轴会被挤到窗口外
+    const int axisLeft = m_axesVisible ? kAxesLeftMargin : 0;
+    const int axisRight = m_axesVisible ? kAxesRightMargin : 0;
+    const int axisTop = m_axesVisible ? kAxesTopMargin : 0;
+    const int axisBottom = m_axesVisible ? kAxesBottomMargin : 0;
+
     if (m_fitMode == FitMode::FillWindow) {
-        m_plot->axisRect()->setMargins(QMargins(0, 0, 0, 0));
+        m_plot->axisRect()->setMargins(QMargins(axisLeft, axisTop, axisRight, axisBottom));
         m_plot->axisRect()->setMinimumSize(0, 0);
         m_plot->axisRect()->setMaximumSize(QWIDGETSIZE_MAX, QWIDGETSIZE_MAX);
         return;
     }
+
+    const int innerWidth = qMax(1, imageW - axisLeft - axisRight);
+    const int innerHeight = qMax(1, availableSize.height() - axisTop - axisBottom);
 
     double xRange = m_plot->xAxis->range().upper - m_plot->xAxis->range().lower;
     double yRange = m_plot->yAxis->range().upper - m_plot->yAxis->range().lower;
     double currentAspect = (yRange > 0) ? (xRange / yRange) : 1.0;
 
     int plotWidth, plotHeight;
-    if (currentAspect > static_cast<double>(imageW) / availableSize.height()) {
-        plotWidth = imageW;
-        plotHeight = qMax(1, static_cast<int>(imageW / currentAspect));
+    if (currentAspect > static_cast<double>(innerWidth) / innerHeight) {
+        plotWidth = innerWidth;
+        plotHeight = qMax(1, static_cast<int>(innerWidth / currentAspect));
     } else {
-        plotHeight = availableSize.height();
-        plotWidth = qMax(1, static_cast<int>(availableSize.height() * currentAspect));
+        plotHeight = innerHeight;
+        plotWidth = qMax(1, static_cast<int>(innerHeight * currentAspect));
     }
 
-    int hmargin = qMax(0, (imageW - plotWidth) / 2);
-    int vmargin = qMax(0, (availableSize.height() - plotHeight) / 2);
+    int hmargin = qMax(0, (innerWidth - plotWidth) / 2);
+    int vmargin = qMax(0, (innerHeight - plotHeight) / 2);
 
-    m_plot->axisRect()->setMargins(QMargins(hmargin, vmargin, hmargin, vmargin));
+    m_plot->axisRect()->setMargins(QMargins(axisLeft + hmargin, axisTop + vmargin,
+                                            axisRight + hmargin, axisBottom + vmargin));
     m_plot->axisRect()->setMinimumSize(0, 0);
     m_plot->axisRect()->setMaximumSize(QWIDGETSIZE_MAX, QWIDGETSIZE_MAX);
 }
@@ -893,6 +908,11 @@ QPoint ImageViewWidget::imagePixelAt(const QPoint &widgetPos, bool *insideImage)
     return QPoint(x, y);
 }
 
+void ImageViewWidget::setContextMenuExtender(const std::function<void(QMenu *)> &extender)
+{
+    m_contextMenuExtender = extender;
+}
+
 QMenu *ImageViewWidget::createContextMenu(const QPoint &widgetPos)
 {
     auto *menu = new QMenu(this);
@@ -933,6 +953,11 @@ QMenu *ImageViewWidget::createContextMenu(const QPoint &widgetPos)
     connect(profileAtCrosshair, &QAction::triggered, this, [this]() {
         emit profileRequested(m_currentCrosshairPos);
     });
+
+    // 主窗口在这里追加与主菜单一致的 View 子菜单
+    if (m_contextMenuExtender) {
+        m_contextMenuExtender(menu);
+    }
 
     // 右键原本直接复位缩放。现在让位给菜单，这个常用操作收成菜单最后一项，
     // 纯鼠标用户仍然找得到

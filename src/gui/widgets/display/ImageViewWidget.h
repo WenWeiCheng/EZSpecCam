@@ -10,6 +10,7 @@
 #include <QPointF>
 #include <QTimer>
 #include <QRubberBand>
+#include <functional>
 
 class QCustomPlot;
 class QCPColorMap;
@@ -77,6 +78,9 @@ public:
 
     bool axesVisible() const { return m_axesVisible; }
     void setAxesVisible(bool visible);
+
+    //! 允许外部（MainWindow）在右键菜单里追加与主菜单一致的子菜单，例如 View
+    void setContextMenuExtender(const std::function<void(QMenu *)> &extender);
 
     bool isColorScaleVisible() const { return m_colorScaleVisible; }
     void setColorScaleVisible(bool visible);
@@ -170,6 +174,8 @@ private:
     // 所以不能只留在 mouseMoveEvent 的栈上
     QPoint m_lastMousePos = QPoint(-1, -1);
     bool m_cursorActive = false;
+
+    std::function<void(QMenu *)> m_contextMenuExtender;
 };
 
 #endif // IMAGEVIEWWIDGET_H

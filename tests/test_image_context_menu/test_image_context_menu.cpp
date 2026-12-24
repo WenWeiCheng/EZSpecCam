@@ -241,6 +241,25 @@ private slots:
         QVERIFY2(!menu, "Ctrl+右键是快捷删除，不该再弹菜单");
     }
 
+    void test_context_menu_extender_adds_submenu()
+    {
+        QScopedPointer<ImageViewWidget> widget(makeWidget());
+        widget->setContextMenuExtender([](QMenu *menu) {
+            QMenu *viewMenu = menu->addMenu(QStringLiteral("View"));
+            viewMenu->setObjectName(QStringLiteral("testViewMenu"));
+            viewMenu->addAction(QStringLiteral("Show Image Axes"));
+        });
+
+        auto *plot = plotOf(widget.data());
+        QMenu *menu = openContextMenu(widget.data(), plot->axisRect()->rect().center());
+        QVERIFY(menu);
+        QMenu *viewMenu = menu->findChild<QMenu *>(QStringLiteral("testViewMenu"));
+        QVERIFY2(viewMenu, "右键菜单没有追加 MainWindow 提供的 View 子菜单");
+        QCOMPARE(viewMenu->actions().size(), 1);
+        QVERIFY2(actionOf(widget.data(), "contextActionResetZoom"),
+                 "追加 View 子菜单后 Reset zoom 仍应保留");
+    }
+
     void test_reset_zoom_action_restores_full_image()
     {
         QScopedPointer<ImageViewWidget> widget(makeWidget());

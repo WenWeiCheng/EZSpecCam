@@ -16,6 +16,7 @@
 class QCPGraph;
 class QCPItemLine;
 class QCPItemText;
+class QMenu;
 
 //! 通用 x-y 曲线控件：主界面的光谱图、Profile 窗口和参数历史窗口都复用它。
 //! 除了 setValues() / setFromImage() 这两个把一维数据摊成 (x, y) 的适配器，
@@ -107,6 +108,8 @@ public:
     double currentYMax() const { return m_plot->yAxis->range().upper; }
 
     void resetZoom();
+    //! 允许外部（MainWindow）在右键菜单里追加与主菜单一致的子菜单，例如 View
+    void setContextMenuExtender(const std::function<void(QMenu *)> &extender);
 #ifdef CURVE_VIEW_AXIS_RANGE_TESTING
     void setZoomedForTest(bool zoomed) { m_userHasZoomed = zoomed; }
 #endif
@@ -133,6 +136,7 @@ private:
     double widgetToDataX(int widgetX) const;
     QVector<double> extractRowData(const QImage &image) const;
     void applyAxisRange();
+    void showContextMenu(const QPoint &widgetPos);
     //! 把 m_xData / m_yData 交给曲线并刷新坐标范围与光标读数
     void refreshGraphData();
     //! 按 m_xAxisMapping 从原始数据重建显示用 x / y
@@ -168,6 +172,7 @@ private:
     QRubberBand *m_rubberBand = nullptr;
     QPoint m_rubberBandOrigin;
     bool m_userHasZoomed = false;
+    std::function<void(QMenu *)> m_contextMenuExtender;
     //! 鼠标最后一次悬停的 x。数据刷新而鼠标未动时靠它重新取当前值
     double m_lastCursorX = 0.0;
     //! 光标当前是否还「在场」——鼠标进过画面且尚未离开
