@@ -91,6 +91,12 @@ bool AppController::connectCamera(const QString &cameraId)
         return false;
     }
 
+    // Error 状态下重试连接（或连接失败后再次连接）时，旧的 driver 实例和
+    // 信号连接可能还在。先断开，否则同一个 frameReady 会被处理多次。
+    if (m_driver) {
+        disconnectFromDriver();
+    }
+
     enterConnectingState();
     m_cameraId = cameraId;
 
@@ -126,12 +132,17 @@ bool AppController::connectCamera(const QString &cameraId)
 
     if (!m_driver->connectToCamera(cameraId)) {
         qWarning() << "AppController: Driver failed to connect";
+        disconnectFromDriver();
         enterErrorState(CameraError::makeError(
             CameraError::Code::ConnectionFailed,
             "Driver failed to connect"));
         emit connectCameraFinished(cameraId, false, QStringLiteral("Driver failed to connect"));
         return false;
     }
+
+    // 驱动连接时会把参数表重建为默认值，
+    // 所以这里要把上次成功提交过的参数重新下发给驱动。
+    restoreSavedParameters();
 
     enterConnectedState();
     emit connectCameraFinished(cameraId, true, QString());
@@ -272,6 +283,9 @@ void AppController::disconnectFromDriver()
     m_driver->disconnectCamera();
     m_driver = nullptr;
     m_cameraId.clear();
+    // 未提交的暂存参数属于上一条连接，不能带到下一次连接里。
+    m_pendingParameters.clear();
+    m_fisrtSetParameter = true;
 }
 
 void AppController::cleanupDriver()
@@ -346,6 +360,43 @@ QVariantMap AppController::loadDynamicConfig(const QString &cameraId)
 
     migrateLegacyRoiOffsets(parameters);
     return parameters;
+}
+
+void AppController::restoreSavedParameters()
+{
+    if (!m_driver) {
+        return;
+    }
+
+    const QVariantMap savedParams = loadDynamicConfig(m_cameraId);
+    if (savedParams.isEmpty()) {
+        return;
+    }
+
+    const QStringList paramNames = m_driver->parameterNames();
+    QVariantMap restorable;
+    for (auto it = savedParams.constBegin(); it != savedParams.constEnd(); ++it) {
+        if (!paramNames.contains(it.key())) {
+            continue;
+        }
+        const ParameterDefinition def = m_driver->parameter(it.key());
+        if (!def.isValid() || def.isReadOnly) {
+            continue;
+        }
+        restorable.insert(it.key(), it.value());
+    }
+    if (restorable.isEmpty()) {
+        return;
+    }
+
+    QStringList failed;
+    if (!m_driver->setParameters(restorable, &failed) || !failed.isEmpty()) {
+        qWarning() << "AppController: Failed to restore parameters:" << failed;
+        return;
+    }
+    if (!m_driver->commitParameters(&failed) || !failed.isEmpty()) {
+        qWarning() << "AppController: Failed to commit restored parameters:" << failed;
+    }
 }
 
 bool AppController::ensureDirectoryExists(const QString &dirPath)
@@ -692,6 +743,17 @@ void AppController::onDriverConnectionChanged(bool connected, const QString &cam
 
 void AppController::onDriverError(const CameraError &error)
 {
+    // 单帧获取失败只说明这次采集失败，不代表相机断开了。QHY 在
+    // start 后立刻 stop 时会取消曝光，从而走到这里；若把它升级成
+    // Error 状态，GUI 会清空参数面板、假装断开，用户重连后还会因为
+    // 旧信号连接重复保存。真正的连接错误由 connectionChanged 报告。
+    if (error.code == CameraError::Code::CaptureFailed &&
+        error.severity == CameraError::Severity::Error) {
+        m_lastError = error;
+        emit errorOccurred(error);
+        return;
+    }
+
     if (error.severity == CameraError::Severity::Error ||
         error.severity == CameraError::Severity::Fatal) {
         enterErrorState(error);                       // 内部已 emit

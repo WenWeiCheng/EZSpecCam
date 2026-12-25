@@ -661,6 +661,17 @@ bool QHYCCDDriver::startCapture(int captureCount)
         return true;
     }
 
+    // 上次停止超时后采集线程可能还没退出。不能直接覆盖指针，否则旧线程
+    // 会继续访问相机，和新线程一起抢帧。
+    if (m_captureThread) {
+        if (m_captureThread->isRunning()) {
+            qWarning() << "Previous capture thread is still stopping";
+            return false;
+        }
+        m_captureThread->deleteLater();
+        m_captureThread = nullptr;
+    }
+
     // Initialize frame buffer
     m_bufferSize = GetQHYCCDMemLength(m_cameraHandle);
     m_frameBuffer.resize(m_bufferSize);
@@ -680,24 +691,34 @@ void QHYCCDDriver::stopCapture(int timeoutMs)
 {
     QMutexLocker locker(&m_mutex);
 
-    if (!m_captureRunning.load()) {
+    if (!m_captureRunning.load() && !m_captureThread) {
         return;
     }
     m_captureRunning.store(false);
 
     if (m_captureThread) {
-        m_captureThread->quit();
-        m_captureThread->wait(timeoutMs);
+        // 先取消正在进行的曝光，再等采集线程退出。原顺序是先等一个超时，
+        // 超时后才取消，结果立刻 stop 必然触发一次“取帧失败”。
+        if (m_captureThread->isRunning()) {
+            if (m_parameters["stream_mode"] == "Single Frame") {
+                DRIVER_DEBUG << "Cancelling single exposure";
+                CancelQHYCCDExposingAndReadout(m_cameraHandle);
+            }
+            if (m_parameters["stream_mode"] == "Live Video") {
+                DRIVER_DEBUG << "Stopping live video";
+                StopQHYCCDLive(m_cameraHandle);
+            }
+            m_captureThread->quit();
+        }
+
+        if (!m_captureThread->wait(timeoutMs)) {
+            // 线程仍在退出中。保留线程指针，等 captureLoop 结束的
+            // onCaptureCompleted() 再来收尾，避免销毁运行中的 QThread。
+            qWarning() << "Capture thread did not stop within" << timeoutMs << "ms";
+            return;
+        }
         m_captureThread->deleteLater();
         m_captureThread = nullptr;
-    }
-    if(m_parameters["stream_mode"] == "Single Frame"){
-        DRIVER_DEBUG << "Cancelling single exposure";
-        CancelQHYCCDExposingAndReadout(m_cameraHandle);
-    }
-    if(m_parameters["stream_mode"] == "Live Video"){
-        DRIVER_DEBUG << "Stopping live video";
-        StopQHYCCDLive(m_cameraHandle);
     }
 
     if (m_state.load() == CameraState::Acquiring) {
@@ -1468,9 +1489,13 @@ void QHYCCDDriver::captureLoop()
 
             if (ret != QHYCCD_SUCCESS) {
                 DRIVER_DEBUG << "Failed to get frame (" << m_framesAcquired << "): " << ret;
-                emit errorOccurred(CameraError::makeError(
-                    CameraError::Code::CaptureFailed,
-                    QString("Failed to get frame").arg(ret)));
+                // stopCapture() 会取消曝光，取帧调用因此返回错误。这是用户
+                // 主动停止，不是相机故障，不能上报并触发控制器进入 Error。
+                if (m_captureRunning.load()) {
+                    emit errorOccurred(CameraError::makeError(
+                        CameraError::Code::CaptureFailed,
+                        QString("Failed to get frame").arg(ret)));
+                }
                 break;
             }
         }

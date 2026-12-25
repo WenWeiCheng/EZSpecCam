@@ -7,6 +7,7 @@
 #include <QFile>
 #include <QDir>
 #include <QDirIterator>
+#include <QStandardPaths>
 
 #include "gui/DebugMacros.h"
 #include "gui/AppController.h"
@@ -436,7 +437,111 @@ private slots:
         QVERIFY2(m_controller->isActive(), "Idle is still active");
     }
 
+    void test_retry_connect_does_not_duplicate_driver_connections()
+    {
+        // 连接失败/出错后重试连接时，旧 driver 上的信号连接必须被清掉，
+        // 否则同一个 frameReady 会进 AppController 两次，GUI 每帧保存两份。
+        app::plugins::setExtraRoots({});
+        m_controller->scanPlugins();
+        if (!m_controller->hasPlugins()) {
+            QSKIP("Mock driver plugin not found, skipping test");
+        }
+
+        QVERIFY2(m_controller->connectCamera("mock-001"), "Should connect to mock-001");
+        ICameraDriver *driver = m_controller->driver();
+        QVERIFY2(driver != nullptr, "Driver should be valid while connected");
+
+        // 直接在驱动上制造一次错误：控制器进入 Error，但旧信号连接仍在。
+        QVERIFY2(!driver->connectToCamera("invalid-camera-id"),
+                 "Invalid camera ID should fail");
+        QCOMPARE(m_controller->state(), CameraState::Error);
+
+        QVERIFY2(m_controller->connectCamera("mock-001"), "Retry connect should succeed");
+        QVERIFY2(m_controller->isConnected(), "Should be connected after retry");
+
+        QSignalSpy frameSpy(m_controller, &AppController::frameReady);
+        QSignalSpy stoppedSpy(m_controller, &AppController::captureStopped);
+        QVERIFY2(m_controller->startCapture(1), "Should start capture");
+
+        QTRY_COMPARE_WITH_TIMEOUT(frameSpy.count(), 1, 2000);
+        QTRY_VERIFY_WITH_TIMEOUT(stoppedSpy.count() >= 1, 2000);
+        QCOMPARE(frameSpy.count(), 1);
+    }
+
+    void test_capture_failure_keeps_connection_and_parameters()
+    {
+        const QString configPath = configPathFor("mock-001");
+        QFile::remove(configPath);
+
+        app::plugins::setExtraRoots({});
+        m_controller->scanPlugins();
+        if (!m_controller->hasPlugins()) {
+            QSKIP("Mock driver plugin not found, skipping test");
+        }
+
+        QVERIFY2(m_controller->connectCamera("mock-001"), "Should connect to mock-001");
+        QVERIFY2(m_controller->setParameter("exposure", 77.0),
+                 "Should stage exposure");
+        QVERIFY2(m_controller->commitParameters(), "Should commit exposure");
+
+        QVERIFY2(m_controller->startCapture(0), "Should start capture");
+        QCOMPARE(m_controller->state(), CameraState::Acquiring);
+
+        QSignalSpy errorSpy(m_controller, &AppController::errorOccurred);
+        ICameraDriver *driver = m_controller->driver();
+        QVERIFY2(driver != nullptr, "Driver should be valid while acquiring");
+        emit driver->errorOccurred(CameraError::makeError(
+            CameraError::Code::CaptureFailed,
+            QStringLiteral("simulated acquire failure")));
+
+        QCOMPARE(errorSpy.count(), 1);
+        QVERIFY2(!m_controller->hasError(),
+                 "A failed exposure must not turn into a connection error");
+        QCOMPARE(m_controller->state(), CameraState::Acquiring);
+        QCOMPARE(m_controller->parameterValue("exposure").toDouble(), 77.0);
+
+        m_controller->stopCapture(1000);
+        QTRY_COMPARE_WITH_TIMEOUT(m_controller->state(),
+                                  CameraState::Connected, 2000);
+        QVERIFY2(m_controller->isConnected(), "Should remain connected");
+        QFile::remove(configPath);
+    }
+
+    void test_reconnect_restores_committed_parameters()
+    {
+        const QString configPath = configPathFor("mock-001");
+        QFile::remove(configPath);
+
+        app::plugins::setExtraRoots({});
+        m_controller->scanPlugins();
+        if (!m_controller->hasPlugins()) {
+            QSKIP("Mock driver plugin not found, skipping test");
+        }
+
+        QVERIFY2(m_controller->connectCamera("mock-001"), "Should connect to mock-001");
+        QVERIFY2(m_controller->setParameter("exposure", 123.0),
+                 "Should stage exposure");
+        QVERIFY2(m_controller->commitParameters(), "Should commit exposure");
+
+        m_controller->disconnectCamera();
+        QVERIFY2(m_controller->connectCamera("mock-001"),
+                 "Should reconnect to mock-001");
+
+        // 驱动重连会把参数表重建为默认值，控制器必须把上次提交的值
+        // 重新下发，而不是只让界面显示旧值。
+        QCOMPARE(m_controller->parameterValue("exposure").toDouble(), 123.0);
+        QCOMPARE(m_controller->driver()->parameterValue("exposure").toDouble(), 123.0);
+
+        QFile::remove(configPath);
+    }
+
 private:
+    static QString configPathFor(const QString &cameraId)
+    {
+        return QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)
+            + QLatin1String("/configs/") + cameraId + QLatin1String(".ini");
+    }
+
     AppController *m_controller = nullptr;
     MockCameraDriver *m_mockDriver = nullptr;
 };

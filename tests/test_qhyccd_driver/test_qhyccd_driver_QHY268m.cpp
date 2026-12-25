@@ -1124,6 +1124,31 @@ private slots:
         }
     }
 
+    void test_immediate_stop_does_not_report_capture_error()
+    {
+        m_driver->setParameter("stream_mode", "Single Frame");
+        m_driver->setParameter("exposure", 10000.0);
+        QVERIFY2(m_driver->commitParameters(), "Should commit a long exposure");
+
+        QSignalSpy errorSpy(m_driver, &ICameraDriver::errorOccurred);
+        QSignalSpy captureStoppedSpy(m_driver, &ICameraDriver::captureStopped);
+        errorSpy.clear();
+
+        QVERIFY2(m_driver->startCapture(1), "Should start capture");
+        QThread::msleep(10);
+        m_driver->stopCapture(100);
+        QTRY_VERIFY_WITH_TIMEOUT(captureStoppedSpy.count() >= 1, 3000);
+
+        // CancelQHYCCDExposingAndReadout() 会让取帧调用返回错误，但这
+        // 是用户主动停止，不能在停止之后再补发一个 CaptureFailed。
+        QTest::qWait(300);
+        for (const QList<QVariant> &args : errorSpy) {
+            const CameraError error = args.at(0).value<CameraError>();
+            QVERIFY2(error.code != CameraError::Code::CaptureFailed,
+                     "Stopping capture must not be reported as acquire failure");
+        }
+    }
+
     //==========================================================================
     // Signal Tests
     //==========================================================================

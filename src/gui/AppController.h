@@ -345,6 +345,7 @@ private:
 
     void disconnectFromDriver();
     void cleanupDriver();
+    void restoreSavedParameters();
 
     // INI persistence helpers
     static QString getConfigDirectory();
