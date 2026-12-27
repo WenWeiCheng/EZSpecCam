@@ -2,9 +2,10 @@
  * @file test_hk16011_driver_HK16011.cpp
  * @brief Hardware test for the HK16011 driver plugin.
  *
- * Every test needs the camera attached (USB FX2 + the CH340 UART bridge), so
- * the whole suite skips cleanly when enumerate() comes back empty — that keeps
- * `ctest` green on machines without the device.
+ * Every test needs the camera attached (the FX2 composite device: image data on
+ * the bulk endpoint, commands on its CDC UART interface), so the whole suite
+ * skips cleanly when enumerate() comes back empty — that keeps `ctest` green on
+ * machines without the device.
  *
  * Two device behaviours shape the capture tests and are worth re-reading if a
  * capture test starts failing:
@@ -12,6 +13,12 @@
  *  - Frames can take a while to appear (a 1024x64 exposure is hundreds of
  *    milliseconds, and the device occasionally stalls for seconds), so the
  *    waits here are generous rather than tight.
+ *
+ *  - Since firmware 2026-12-26 the driver board can be attached but unpowered.
+ *    While driver_ready is 0 the camera rejects every hardware SETPARAM and
+ *    every ACQ start, so the tests that write hardware parameters or capture
+ *    skip through REQUIRE_DRIVER_READY() instead of failing on a bench that
+ *    is merely half powered.
  *
  * Telemetry readings track the physical temperature / TEC drive, so no test
  * asserts a particular value — see test_coolingTelemetry().
@@ -36,6 +43,19 @@
     do { \
         if (!m_cameraPresent) { \
             QSKIP("No HK16011 camera attached"); \
+        } \
+    } while (false)
+
+/// Skips the calling test when the driver board is not connected or not
+/// powered. Firmware 2026-12-26 answers every hardware SETPARAM and every ACQ
+/// start with "ERR 5 driver not ready" while driver_ready is 0; firmware
+/// without the parameter is not gated at all and never skips. Call it after
+/// connecting.
+#define REQUIRE_DRIVER_READY() \
+    do { \
+        const QVariant ready = m_driver->parameterValue(QStringLiteral("driver_ready")); \
+        if (ready.isValid() && !ready.toBool()) { \
+            QSKIP("Driver board not connected or not powered (driver_ready = 0)"); \
         } \
     } while (false)
 
@@ -102,6 +122,7 @@ private slots:
 
     // ——— Read-only / telemetry ———
     void test_readOnly_camera_name();
+    void test_readOnly_driver_ready();
     void test_coolingTelemetry();
 
     // ——— Validation and batch semantics ———
@@ -120,6 +141,7 @@ private slots:
     void test_stopCaptureWithoutStartIsNoop();
     void test_startCaptureWhileCapturingIsNoop();
     void test_startCaptureNotConnectedFails();
+    void test_startCaptureFailsWhenDriverNotReady();
 
 private:
     /// Connects and returns the camera id.
@@ -439,6 +461,9 @@ void TestHk16011Driver::test_parameter_exposure_time_us()
 {
     REQUIRE_HK16011();
     QVERIFY2(!connectAndGetId().isEmpty(), "connect should succeed");
+    // No REQUIRE_DRIVER_READY() here: exposure_time_us carries no hardware
+    // apply, so the firmware accepts it even while the driver board is
+    // unpowered.
     roundTripParameter(QStringLiteral("exposure_time_us"), QVariant::fromValue(qlonglong(1234)));
     // The "s" unit shows six decimals now, so a sub-second count must survive the
     // round-trip: the widget hands over 1.5e6 as a double, and the driver has to
@@ -450,6 +475,7 @@ void TestHk16011Driver::test_parameter_read_mode()
 {
     REQUIRE_HK16011();
     QVERIFY2(!connectAndGetId().isEmpty(), "connect should succeed");
+    REQUIRE_DRIVER_READY();
 
     const ParameterDefinition def = m_driver->parameter(QStringLiteral("read_mode"));
     QCOMPARE(def.type, ParameterType::StringCollection);
@@ -467,6 +493,7 @@ void TestHk16011Driver::test_parameter_freq_sel()
 {
     REQUIRE_HK16011();
     QVERIFY2(!connectAndGetId().isEmpty(), "connect should succeed");
+    REQUIRE_DRIVER_READY();
 
     const ParameterDefinition def = m_driver->parameter(QStringLiteral("freq_sel"));
     QCOMPARE(def.type, ParameterType::StringCollection);
@@ -481,6 +508,7 @@ void TestHk16011Driver::test_parameter_mock_mode()
 {
     REQUIRE_HK16011();
     QVERIFY2(!connectAndGetId().isEmpty(), "connect should succeed");
+    REQUIRE_DRIVER_READY();
 
     const ParameterDefinition def = m_driver->parameter(QStringLiteral("mock_mode"));
     QCOMPARE(def.type, ParameterType::Boolean);
@@ -501,6 +529,7 @@ void TestHk16011Driver::test_parameter_cdsclk_delay()
 {
     REQUIRE_HK16011();
     QVERIFY2(!connectAndGetId().isEmpty(), "connect should succeed");
+    REQUIRE_DRIVER_READY();
     roundTripParameter(QStringLiteral("cdsclk_delay"), QVariant::fromValue(qlonglong(7)));
 }
 
@@ -508,6 +537,7 @@ void TestHk16011Driver::test_parameter_image_width()
 {
     REQUIRE_HK16011();
     QVERIFY2(!connectAndGetId().isEmpty(), "connect should succeed");
+    REQUIRE_DRIVER_READY();
     roundTripParameter(QStringLiteral("image_width"), QVariant::fromValue(qlonglong(2048)));
 }
 
@@ -515,6 +545,7 @@ void TestHk16011Driver::test_parameter_image_height()
 {
     REQUIRE_HK16011();
     QVERIFY2(!connectAndGetId().isEmpty(), "connect should succeed");
+    REQUIRE_DRIVER_READY();
     roundTripParameter(QStringLiteral("image_height"), QVariant::fromValue(qlonglong(32)));
 }
 
@@ -522,6 +553,7 @@ void TestHk16011Driver::test_parameter_bevel_left()
 {
     REQUIRE_HK16011();
     QVERIFY2(!connectAndGetId().isEmpty(), "connect should succeed");
+    REQUIRE_DRIVER_READY();
     roundTripParameter(QStringLiteral("bevel_left"), QVariant::fromValue(qlonglong(5)));
 }
 
@@ -529,6 +561,7 @@ void TestHk16011Driver::test_parameter_blank_right()
 {
     REQUIRE_HK16011();
     QVERIFY2(!connectAndGetId().isEmpty(), "connect should succeed");
+    REQUIRE_DRIVER_READY();
     roundTripParameter(QStringLiteral("blank_right"), QVariant::fromValue(qlonglong(3)));
 }
 
@@ -536,6 +569,7 @@ void TestHk16011Driver::test_parameter_tec_kp()
 {
     REQUIRE_HK16011();
     QVERIFY2(!connectAndGetId().isEmpty(), "connect should succeed");
+    REQUIRE_DRIVER_READY();
 
     const ParameterDefinition def = m_driver->parameter(QStringLiteral("tec_kp"));
     QCOMPARE(def.type, ParameterType::FloatRange);
@@ -557,6 +591,7 @@ void TestHk16011Driver::test_parameter_tec_set_temp()
 {
     REQUIRE_HK16011();
     QVERIFY2(!connectAndGetId().isEmpty(), "connect should succeed");
+    REQUIRE_DRIVER_READY();
     roundTripParameter(QStringLiteral("tec_set_temp"), -10.2);
 }
 
@@ -564,6 +599,7 @@ void TestHk16011Driver::test_parameter_adc_gain_r()
 {
     REQUIRE_HK16011();
     QVERIFY2(!connectAndGetId().isEmpty(), "connect should succeed");
+    REQUIRE_DRIVER_READY();
     // The firmware reworked the adc parameters into physical units: gain is
     // a float in [1, 6] V/V (it used to be an integer code 0-63).
     roundTripParameter(QStringLiteral("adc_gain_r"), QVariant(3.5));
@@ -573,6 +609,7 @@ void TestHk16011Driver::test_parameter_adc_offset_b()
 {
     REQUIRE_HK16011();
     QVERIFY2(!connectAndGetId().isEmpty(), "connect should succeed");
+    REQUIRE_DRIVER_READY();
     // Same rework: offsets are floats in [-300, 300] mV (used to be codes 0-511).
     roundTripParameter(QStringLiteral("adc_offset_b"), QVariant(-64.0));
 }
@@ -581,6 +618,7 @@ void TestHk16011Driver::test_parameter_mon_dwell_ms()
 {
     REQUIRE_HK16011();
     QVERIFY2(!connectAndGetId().isEmpty(), "connect should succeed");
+    REQUIRE_DRIVER_READY();
     roundTripParameter(QStringLiteral("mon_dwell_ms"), QVariant::fromValue(qlonglong(250)));
 }
 
@@ -621,6 +659,7 @@ void TestHk16011Driver::test_enumAcceptsWireToken()
 {
     REQUIRE_HK16011();
     QVERIFY2(!connectAndGetId().isEmpty(), "connect should succeed");
+    REQUIRE_DRIVER_READY();
 
     // Configs saved before the labels became the display form, and CLI scripts
     // written against the wire names, both carry tokens. They stay accepted, and
@@ -654,6 +693,7 @@ void TestHk16011Driver::test_enumWriteReachesDevice()
 {
     REQUIRE_HK16011();
     QVERIFY2(!connectAndGetId().isEmpty(), "connect should succeed");
+    REQUIRE_DRIVER_READY();
 
     // Regression test. A String/Enumeration value used to be pointed at a
     // QByteArray local to the encoder, so the SDK serialised freed memory and
@@ -711,6 +751,37 @@ void TestHk16011Driver::test_readOnly_camera_name()
     QVERIFY2(m_driver->commitParameters(), "committing a no-op should succeed");
     QCOMPARE(m_driver->parameterValue(QStringLiteral("camera_name")).toString(),
              QStringLiteral("hk16011"));
+}
+
+void TestHk16011Driver::test_readOnly_driver_ready()
+{
+    REQUIRE_HK16011();
+    QVERIFY2(!connectAndGetId().isEmpty(), "connect should succeed");
+
+    // Added by firmware 2026-12-26: a live read of the driver board's PG input.
+    // The plugin has to list it in hk16011ParameterMetadata() or it would be
+    // dropped from the table as an unlisted parameter.
+    const ParameterDefinition def = m_driver->parameter(QStringLiteral("driver_ready"));
+    QVERIFY2(def.isValid(), "firmware 2026-12-26 and later reports driver_ready");
+    QVERIFY2(def.isReadOnly, "driver_ready should be read-only");
+    QCOMPARE(def.type, ParameterType::Boolean);
+    QCOMPARE(def.category, ParameterCategory::Info);
+    // Read-only + dynamic + extrinsic is what CameraConfigDialog polls, and the
+    // value flips when the board is unplugged.
+    QVERIFY2(def.isDynamic && def.isExtrinsic,
+             "driver_ready should be polled as telemetry");
+
+    const QVariant value = m_driver->parameterValue(QStringLiteral("driver_ready"));
+    QVERIFY2(value.isValid(), "driver_ready should have a value");
+    QVERIFY2(value.metaType().id() == QMetaType::Bool,
+             qPrintable(QString("driver_ready should read back as a bool, got %1")
+                            .arg(QString::fromLatin1(value.metaType().name()))));
+
+    // Writing is accepted but must not change anything.
+    QVERIFY2(m_driver->setParameter(QStringLiteral("driver_ready"), true),
+             "a read-only parameter should be accepted and ignored");
+    QVERIFY2(m_driver->commitParameters(), "committing a no-op should succeed");
+    QCOMPARE(m_driver->parameterValue(QStringLiteral("driver_ready")), value);
 }
 
 void TestHk16011Driver::test_coolingTelemetry()
@@ -821,6 +892,7 @@ void TestHk16011Driver::test_setParametersBatch()
 {
     REQUIRE_HK16011();
     QVERIFY2(!connectAndGetId().isEmpty(), "connect should succeed");
+    REQUIRE_DRIVER_READY();
 
     QSignalSpy errorSpy(m_driver, &ICameraDriver::errorOccurred);
 
@@ -888,6 +960,7 @@ void TestHk16011Driver::test_validateParameters()
 {
     REQUIRE_HK16011();
     QVERIFY2(!connectAndGetId().isEmpty(), "connect should succeed");
+    REQUIRE_DRIVER_READY();
 
     QVERIFY2(m_driver->validateParameters(), "an empty pending set should validate");
 
@@ -913,6 +986,7 @@ void TestHk16011Driver::test_commitParameters()
 {
     REQUIRE_HK16011();
     QVERIFY2(!connectAndGetId().isEmpty(), "connect should succeed");
+    REQUIRE_DRIVER_READY();
 
     QVERIFY2(m_driver->commitParameters(), "committing nothing should succeed");
 
@@ -960,6 +1034,7 @@ void TestHk16011Driver::test_captureSingleFrame()
 {
     REQUIRE_HK16011();
     QVERIFY2(!connectAndGetId().isEmpty(), "connect should succeed");
+    REQUIRE_DRIVER_READY();
 
     QSignalSpy startedSpy(m_driver, &ICameraDriver::captureStarted);
     QSignalSpy frameSpy(m_driver, &ICameraDriver::frameReady);
@@ -997,6 +1072,7 @@ void TestHk16011Driver::test_captureBurst()
 {
     REQUIRE_HK16011();
     QVERIFY2(!connectAndGetId().isEmpty(), "connect should succeed");
+    REQUIRE_DRIVER_READY();
 
     const int wanted = 5;
     QSignalSpy frameSpy(m_driver, &ICameraDriver::frameReady);
@@ -1020,6 +1096,7 @@ void TestHk16011Driver::test_captureLiveAndStop()
 {
     REQUIRE_HK16011();
     QVERIFY2(!connectAndGetId().isEmpty(), "connect should succeed");
+    REQUIRE_DRIVER_READY();
 
     QSignalSpy frameSpy(m_driver, &ICameraDriver::frameReady);
     QSignalSpy stoppedSpy(m_driver, &ICameraDriver::captureStopped);
@@ -1059,6 +1136,7 @@ void TestHk16011Driver::test_startCaptureWhileCapturingIsNoop()
 {
     REQUIRE_HK16011();
     QVERIFY2(!connectAndGetId().isEmpty(), "connect should succeed");
+    REQUIRE_DRIVER_READY();
 
     QSignalSpy frameSpy(m_driver, &ICameraDriver::frameReady);
     QVERIFY2(m_driver->startCapture(0), "live capture should start");
@@ -1082,6 +1160,28 @@ void TestHk16011Driver::test_startCaptureNotConnectedFails()
     QVERIFY2(errorSpy.count() >= 1, "starting while disconnected should report an error");
     QCOMPARE(errorSpy.takeFirst().at(0).value<CameraError>().code,
              CameraError::Code::NotConnected);
+}
+
+void TestHk16011Driver::test_startCaptureFailsWhenDriverNotReady()
+{
+    REQUIRE_HK16011();
+    QVERIFY2(!connectAndGetId().isEmpty(), "connect should succeed");
+
+    const QVariant ready = m_driver->parameterValue(QStringLiteral("driver_ready"));
+    if (!ready.isValid() || ready.toBool()) {
+        QSKIP("Driver board is powered; the not-ready path cannot be exercised");
+    }
+
+    // The firmware would answer "ERR 5 driver not ready" to the ACQ start. The
+    // driver asks first, so the refusal names the board instead of surfacing
+    // as the idempotent geometry write-back being rejected.
+    QSignalSpy errorSpy(m_driver, &ICameraDriver::errorOccurred);
+    QVERIFY2(!m_driver->startCapture(1),
+             "capture must not start while the driver board is unpowered");
+    QCOMPARE(m_driver->state(), CameraState::Connected);
+    QVERIFY2(errorSpy.count() >= 1, "the refusal should report an error");
+    QCOMPARE(errorSpy.takeFirst().at(0).value<CameraError>().code,
+             CameraError::Code::StateInvalid);
 }
 
 QTEST_MAIN(TestHk16011Driver)

@@ -14,7 +14,7 @@
 | 传递依赖 | 无。插件只链 `HK16011::HK16011` 一个 target，不再手工补 `setupapi` / pthread 之类 |
 | CMake 包 | `lib/cmake/HK16011/`：`find_package(HK16011 CONFIG)` + `HK16011::HK16011`。target 自动带 include 目录和 `HK16011_SHARED` 编译宏（头文件据此走 `__declspec(dllimport)`） |
 | pkg-config | 没有，但也不再需要手工传 `-I` / `-L` / `-l` |
-| 设备 | Cypress FX2（VID `0x04B4` / PID `0x00F1`）+ CH340 UART 桥（VID `0x1A86`）；Windows 侧用 WinUSB（`04-driver/hk16011/inf/`） |
+| 设备 | Cypress FX2 复合设备（VID `0x04B4` / PID `0x00F1`）：图像走 EP2 bulk，命令走同一设备的 **CDC 接口**（`/dev/ttyACM*`）。SDK 2026-12-26 起默认按 `04b4:00f1` 找串口桥；CH340（`1a86:55d4`）需 `-D` 覆盖。Windows 侧用 WinUSB（`04-driver/hk16011/inf/`） |
 | 平台 | Windows / Linux 共用同一棵 SDK 树（MSVC 2022 或 g++） |
 
 构建并安装 SDK（安装前缀就是插件要的 `HK16011_ROOT`，包里的版本是 0.3.0）：
@@ -24,7 +24,7 @@ cmake -S 04-driver -B 04-driver/build -DCMAKE_BUILD_TYPE=Release
 cmake --install 04-driver/build --prefix C:/sdk/hk16011
 ```
 
-**参数总量 35 个**，由 `LISTPARAMS` + 逐个 `GETINFO` 在 `HK16011_Open` 时探测并缓存。
+**参数总量 36 个**，由 `LISTPARAMS` + 逐个 `GETINFO` 在 `HK16011_Open` 时探测并缓存。
 
 ---
 
@@ -82,6 +82,36 @@ cmake --install 04-driver/build --prefix C:/sdk/hk16011
 > 另一条真实存在的约束：`StartFetch` 报 `InvalidArg`（-1）时，几乎都是因为
 > `image_width` / `image_height` 没被**写过**。SDK 只从 `SetParamValue` 调用里学几何
 > 尺寸，单纯读取不填内部字段。驱动因此在每次开始采集前主动回写一次当前几何值（幂等）。
+
+---
+
+## 驱动板上电门控（`driver_ready`）
+
+2026-12-26 固件新增只读布尔参数 `driver_ready`：驱动板已连接且 -5V LDO 已上电
+（PG 输入，软件 100 ms 消抖）。它是「参数写不进去 / 采集起不来」最常见的解释：
+
+| `driver_ready` | 固件行为 |
+|----------------|----------|
+| 0 | 带硬件 Apply 的 `SETPARAM`（CCD 配置、ADC/TEC、`image_width`…）回 `ERR 5 driver not ready`，**值不写入参数表**；`ACQ single/live/burst` 同样回 ERR 5；遥测与 TEC 环都不跑（`Monitor_Tick` / `TecCtrl_Tick` 不调用） |
+| 0 → 1 | PG 上升沿调用 `Protocol_ApplyAll()`，把当前参数集一次性应用到硬件并启动遥测 |
+| 1 → 0 | 中止采集、拉低 TEC_EN；恢复后重新应用 |
+
+SDK 把 ERR 5 映射成 `HK16011_ErrorCode_DeviceBusy`（-11），与「采集进行中」是同一个码，
+**只看错误码分不出这两种情况**，所以驱动自己读 `driver_ready`（`driverBoardReady()`）：
+
+- `startCapture()` 在 flush 待下发参数、回写几何值**之前**先读一次，为 0 就以
+  `StateInvalid` 报错返回。否则失败会先落在那次幂等的 `image_width` 回写上，
+  报成「相机拒绝了 image_width」，看不出真正原因。
+- `commitParameters()` 只在**有参数被拒**之后才再读一次，成功路径不多花往返；
+  被拒时把「驱动板未连接或未上电」补进错误描述。
+- 固件没有这个参数、或读取失败，一律当作就绪，交给设备自己回答 —— 不猜。
+
+`driver_ready` 归 `Info`、带 `isDynamic` / `isExtrinsic`，CameraConfigDialog 会像遥测
+一样每秒轮询它。未上电时四个 Cooling 遥测是**冻结值**（固件不再轮转 ADS1118），
+界面上看到旧读数是正常的，以 `driver_ready` 为准。
+
+`ACQ fetch` / `ACQ abort` 不访问驱动板，未上电时仍可用；`exposure_time_us` 这类
+没有 Apply 的纯软件参数也照常接受。
 
 ---
 
@@ -163,7 +193,7 @@ EZSpecCam 漂移，与其让两份对不上，不如只留一份。`displayName`
 |------|------|
 | Core | `exposure_time_us` `read_mode` `freq_sel` |
 | Cooling | `tec_enable` `tec_set_temp` `sensor_temp` `environment_temp` `tec_voltage` `tec_current` |
-| Info | `camera_name` |
+| Info | `camera_name` `driver_ready` |
 | Advanced | `adc_gain_r` `adc_gain_g` `adc_gain_b` `adc_offset_r` `adc_offset_g` `adc_offset_b` `tec_kp` `tec_ki` `tec_kd` `mon_dwell_ms` |
 | Debug | `mock_mode` `cdsclk_delay` `image_width` `image_height` `bevel_left` `bevel_top` `bevel_right` `bevel_bottom` `blank_left` `blank_right` `frame_capacity` `exception_flag` `exception_cnt` |
 
@@ -179,10 +209,10 @@ EZSpecCam 漂移，与其让两份对不上，不如只留一份。`displayName`
 ### isDynamic / isExtrinsic 与 parameterValue() 的实读
 
 `hk16011ParameterMetadata()` 同时给每个参数标注 `isDynamic` / `isExtrinsic`。
-四个 Cooling 遥测和 Debug 的 `exception_flag` / `exception_cnt` 只读且会自行变化，
-两个标志都给 —— CameraConfigDialog 对 `isReadOnly && isDynamic && isExtrinsic` 的参数
-每 1000 ms 轮询一次；`camera_name` / `frame_capacity` 恒定不变，两个都不给，
-轮询没有意义。
+四个 Cooling 遥测、Info 的 `driver_ready` 和 Debug 的 `exception_flag` /
+`exception_cnt` 只读且会自行变化，两个标志都给 —— CameraConfigDialog 对
+`isReadOnly && isDynamic && isExtrinsic` 的参数每 1000 ms 轮询一次；
+`camera_name` / `frame_capacity` 恒定不变，两个都不给，轮询没有意义。
 
 > `acq_state` / `frame_num_ready` 是**有意**不在静态表里的：固件仍会通过
 > `LISTPARAMS` 上报它们，所以每次连接都会 `qInfo: not exposing unlisted
@@ -192,8 +222,8 @@ EZSpecCam 漂移，与其让两份对不上，不如只留一份。`displayName`
 
 `parameterValue()` 对这两类参数**每次调用都回设备实读**（与 PicamDriver /
 HamamatsuDriver 同一契约），实读成功就更新缓存，失败回落到缓存。代价是
-每次 GETPARAM 都是 ~9 ms 的 UART 往返：GUI 一个轮询 tick 串行读 6 个动态参数
-（约 55 ms，在 1 s 周期里占比很小），读遥测期间也会短暂占住 `m_mutex`、
+每次 GETPARAM 都是 ~9 ms 的 UART 往返：GUI 一个轮询 tick 串行读 7 个动态参数
+（约 63 ms，在 1 s 周期里占比很小），读遥测期间也会短暂占住 `m_mutex`、
 推迟 `deliverQueuedFrames()` —— 这是接受的取舍，**不要**在这里再加缓存或限频。
 
 ### `exposure_time_us` 的单位下拉
@@ -263,7 +293,7 @@ SDK 没有独立的发现接口，所以 `enumerate()` 直接 `HK16011_Open()` �
 
 代价是 **~365 ms/次**。实测分段：USB 打开 ~10 ms、串口打开 ~40 ms、
 **`fetch_list()` ~310 ms**。`Open` 会预热参数缓存，即 `LISTPARAMS` + 每个参数
-一次 `GETINFO`，共 35 次 UART 往返；115200 波特率下每次往返约 8–10 ms。
+一次 `GETINFO`，共 36 次 UART 往返；115200 波特率下每次往返约 8–10 ms。
 
 需要知道这个开销的几个位置：
 
@@ -271,7 +301,7 @@ SDK 没有独立的发现接口，所以 `enumerate()` 直接 `HK16011_Open()` �
   再一次），而 `AppController` 跑在 `m_controllerThread` 上，**同时负责把驱动
   的 `frameReady()` 转发出去**。实时采集中触发扫描会卡住帧转发，而 SDK 帧队列
   只有 4 帧深，扫一次就可能丢帧。
-- 测试里每次 `connectAndGetId()` 都要付一次这 365 ms，全套 45 个用例约 45 秒。
+- 测试里每次 `connectAndGetId()` 都要付一次这 365 ms，全套 47 个用例约 50 秒。
 
 **另一个必须知道的副作用**：打开失败时相机会**直接从列表里消失**，
 而 `PluginLoader::scan()` 完全不处理 `enumerate()` 的返回值
@@ -313,6 +343,9 @@ archive 与系统库：
 
 `tests/test_hk16011_driver/`，编译期直接编入驱动源码（不通过 QPluginLoader）。
 已注册进 ctest；**没接硬件时全部用例 `QSKIP`**，因此 CI 上是安全的。
+驱动板已连接但未上电时，写硬件参数与采集类用例通过 `REQUIRE_DRIVER_READY()`
+同样 `QSKIP`（固件会回 ERR 5，跑不出结果），只有 `test_startCaptureFailsWhenDriverNotReady`
+反向只在未上电时才跑。
 
 两处测试注意事项：
 
@@ -331,7 +364,8 @@ SDK，不会各自漂移。早期版本自己从 `$ENV{HK16011_ROOT}` 重新推�
 枚举的 label 与 token 双向换算、枚举写入是否真的到达设备（靠重连后复读）、
 `exposure_time_us` 单位换算、
 14 个已验证可回读参数各一个用例、只读参数与 Cooling 遥测、越界与未知参数拒绝、
-批量语义与关键参数整批拒绝、单帧 / 定量 / 实时采集。共 45 项。
+批量语义与关键参数整批拒绝、单帧 / 定量 / 实时采集、`driver_ready` 的定义与
+只读、未上电时采集被拒。共 47 项。
 
 ---
 
@@ -367,3 +401,7 @@ SDK，不会各自漂移。早期版本自己从 `$ENV{HK16011_ROOT}` 重新推�
 - **不要**为遥测（`sensor_temp` 等四个）断言具体数值 —— 读数跟着实际温度与 TEC 驱动走。
 - **不要**指望设备替 EZSpecCam 决定分类 —— 那份分类已经从 SDK 里删掉了，
   新增参数要自己往 `hk16011ParameterMetadata()` 里加，否则它不会出现在界面上。
+- **不要**把 `SETPARAM` / `ACQ` 的 `DeviceBusy`（-11）直接当成「采集进行中」——
+  驱动板未上电（`driver_ready = 0`）回的是同一个码。先读 `driver_ready` 再下结论。
+- **不要**在 `startCapture()` 里先回写几何值再判 `driver_ready`：未上电时那次回写会
+  先失败，错误信息就指向了错误的地方。顺序固定为「先查就绪，再 flush / 回写」。

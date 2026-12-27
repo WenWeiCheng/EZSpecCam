@@ -120,6 +120,12 @@ private:
     // ——— Hardware ———
     QVariant readValue(const QString &name, bool *ok = nullptr) const;
     bool writeValue(const QString &name, const QVariant &value);
+    /// Live driver_ready reading: false only when the firmware reports the
+    /// driver board as disconnected or unpowered. Firmware without the
+    /// parameter, and a read that fails, both count as ready so the device
+    /// stays the one that decides. Costs one UART round trip; call with
+    /// m_mutex held.
+    bool driverBoardReady() const;
     /// Pushes every pending parameter to the device, accumulating failures.
     bool flushPendingParameters(QStringList *failedParameters);
 

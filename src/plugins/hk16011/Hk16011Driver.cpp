@@ -162,6 +162,12 @@ const QMap<QString, ParameterMetadata> &hk16011ParameterMetadata()
         { QStringLiteral("camera_name"),
           { ParameterCategory::Info,
             QStringLiteral("Model name the camera reports for itself.") } },
+        { QStringLiteral("driver_ready"),
+          { ParameterCategory::Info,
+            QStringLiteral("Whether the driver board is connected and its -5V supply is up.\n"
+                           "While it is off the camera applies no parameter to the hardware\n"
+                           "and refuses to start a capture."),
+            {}, {}, true, true } },
 
         // —— Advanced ——
         { QStringLiteral("tec_kp"),
@@ -326,7 +332,7 @@ QStringList Hk16011Driver::enumerate()
     }
 
     // The SDK has no separate discovery call, so enumerate() opens the device
-    // and closes it again. That costs ~365 ms — almost all of it in the 35 UART
+    // and closes it again. That costs ~365 ms — almost all of it in the 36 UART
     // round trips HK16011_Open spends priming its parameter cache (LISTPARAMS
     // plus one GETINFO per parameter at 115200 baud) — and enumerate() runs on
     // every scan: at start-up and again on each "Scan Plugins" click, on the
@@ -860,6 +866,20 @@ bool Hk16011Driver::writeValue(const QString &name, const QVariant &value)
     return rc == HK16011_OK;
 }
 
+bool Hk16011Driver::driverBoardReady() const
+{
+    // Firmware older than 2026-12-26 has no driver_ready parameter, and a
+    // failed read says nothing about the board either way. Both count as
+    // ready: the device then answers for itself and its own error is reported.
+    static const QString name = QStringLiteral("driver_ready");
+    if (!m_parameterDefinitions.contains(name)) {
+        return true;
+    }
+    bool ok = false;
+    const QVariant value = readValue(name, &ok);
+    return !ok || value.toBool();
+}
+
 bool Hk16011Driver::setParameter(const QString &name, const QVariant &value,
                                  QStringList *failedParameters)
 {
@@ -1027,8 +1047,13 @@ bool Hk16011Driver::commitParameters(QStringList *failedParameters)
     const bool ok = flushPendingParameters(&localFailed);
 
     if (!ok) {
-        const QString description =
+        QString description =
             QStringLiteral("The camera rejected: %1").arg(localFailed.join(QStringLiteral(", ")));
+        if (!driverBoardReady()) {
+            description += QStringLiteral("; the driver board is not connected or not powered "
+                                          "(driver_ready = 0), so the camera applies nothing to "
+                                          "the hardware");
+        }
         if (failedParameters) {
             failedParameters->append(localFailed);
         }
@@ -1066,6 +1091,18 @@ bool Hk16011Driver::startCapture(int captureCount)
     if (captureCount < 0) {
         reportError(CameraError::Code::InvalidParameter,
                     QStringLiteral("captureCount must not be negative"));
+        return false;
+    }
+
+    // The firmware applies nothing to the hardware while the driver board is
+    // unpowered: every hardware SETPARAM and every ACQ start is answered with
+    // "ERR 5 driver not ready". Ask first, so an unpowered board is named as
+    // such instead of surfacing as the idempotent geometry write-back below
+    // being "rejected".
+    if (!driverBoardReady()) {
+        reportError(CameraError::Code::StateInvalid,
+                    QStringLiteral("Cannot start capture: the driver board is not connected "
+                                   "or not powered (driver_ready = 0)"));
         return false;
     }
 

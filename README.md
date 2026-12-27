@@ -153,6 +153,8 @@ Qt GUI 应用程序：相机发现、连接管理、参数配置、实时图像�
 
 > **HK16011 说明**：温控遥测（`sensor_temp` / `environment_temp` / `tec_voltage` /
 > `tec_current`）由固件实时上报，驱动原样透传，不再对读数加任何「未实现」注记。
+> 驱动板未连接或未上电时（`driver_ready = 0`，Info 组里可见），相机会拒绝硬件参数
+> 写入与采集启动，驱动直接报出原因而不是笼统的「device busy」。
 > 详见 [`src/plugins/hk16011/AGENTS.md`](src/plugins/hk16011/AGENTS.md)。
 
 ## 构建
