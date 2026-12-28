@@ -291,9 +291,12 @@ AIN3 环境），`tec_voltage` / `tec_current` 来自 ADN8833 的 V/I monitor；
 SDK 没有独立的发现接口，所以 `enumerate()` 直接 `HK16011_Open()` 再
 `HK16011_Close()`，相机 id 取自 `HK16011_GetDeviceId()`。
 
-代价是 **~365 ms/次**。实测分段：USB 打开 ~10 ms、串口打开 ~40 ms、
-**`fetch_list()` ~310 ms**。`Open` 会预热参数缓存，即 `LISTPARAMS` + 每个参数
-一次 `GETINFO`，共 36 次 UART 往返；115200 波特率下每次往返约 8–10 ms。
+代价是 **~500 ms/次**。实测分段：USB 打开 ~10 ms、串口打开 ~90 ms、
+**`fetch_list()` ~310 ms**。串口打开里的探测会先 flush tty 输入并把 FX2 CDC
+里上一次主机残留的字节排空（~50 ms），再发 `LISTPARAMS` 并跳过所有非 `OK`
+行；否则上一次进程留下的半行回复会让首次枚举读错行而失败。`Open` 会预热参数
+缓存，即 `LISTPARAMS` + 每个参数一次 `GETINFO`，共 36 次 UART 往返；115200
+波特率下每次往返约 8–10 ms。
 
 需要知道这个开销的几个位置：
 
@@ -301,7 +304,7 @@ SDK 没有独立的发现接口，所以 `enumerate()` 直接 `HK16011_Open()` �
   再一次），而 `AppController` 跑在 `m_controllerThread` 上，**同时负责把驱动
   的 `frameReady()` 转发出去**。实时采集中触发扫描会卡住帧转发，而 SDK 帧队列
   只有 4 帧深，扫一次就可能丢帧。
-- 测试里每次 `connectAndGetId()` 都要付一次这 365 ms，全套 47 个用例约 50 秒。
+- 测试里每次 `connectAndGetId()` 都要付这一次的耗时，全套 47 个用例约 53 秒。
 
 **另一个必须知道的副作用**：打开失败时相机会**直接从列表里消失**，
 而 `PluginLoader::scan()` 完全不处理 `enumerate()` 的返回值
