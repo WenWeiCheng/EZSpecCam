@@ -102,7 +102,7 @@ private slots:
     // ——— One test per round-trippable parameter ———
     void test_parameter_exposure_time_us();
     void test_parameter_read_mode();
-    void test_parameter_freq_sel();
+    void test_parameter_readout_rate_khz();
     void test_parameter_mock_mode();
     void test_parameter_cdsclk_delay();
     void test_parameter_image_width();
@@ -489,19 +489,23 @@ void TestHk16011Driver::test_parameter_read_mode()
     roundTripParameter(QStringLiteral("read_mode"), QStringLiteral("Image"));
 }
 
-void TestHk16011Driver::test_parameter_freq_sel()
+void TestHk16011Driver::test_parameter_readout_rate_khz()
 {
     REQUIRE_HK16011();
     QVERIFY2(!connectAndGetId().isEmpty(), "connect should succeed");
     REQUIRE_DRIVER_READY();
 
-    const ParameterDefinition def = m_driver->parameter(QStringLiteral("freq_sel"));
-    QCOMPARE(def.type, ParameterType::StringCollection);
-    // Firmware 1.21 dropped 500k and offers 100k / 50k now.
-    QVERIFY2(def.constraint.validValues.contains(QStringLiteral("50k")),
-             "freq_sel should offer the 50k token");
+    const ParameterDefinition def = m_driver->parameter(QStringLiteral("readout_rate_khz"));
+    QCOMPARE(def.type, ParameterType::IntRange);
+    // Firmware 1.26 replaced the freq_sel enum (100k / 50k) with a numeric
+    // readout rate in kHz: 10..500, 10 kHz steps.
+    QCOMPARE(def.constraint.minValue, 10.0);
+    QCOMPARE(def.constraint.maxValue, 500.0);
+    QCOMPARE(def.constraint.step, 10.0);
+    QVERIFY2(def.constraint.unit.contains(QStringLiteral("kHz")),
+             "readout_rate_khz should keep the firmware's kHz unit");
 
-    roundTripParameter(QStringLiteral("freq_sel"), QStringLiteral("50k"));
+    roundTripParameter(QStringLiteral("readout_rate_khz"), QVariant::fromValue(qlonglong(250)));
 }
 
 void TestHk16011Driver::test_parameter_mock_mode()
@@ -643,16 +647,6 @@ void TestHk16011Driver::test_enumValuesAreLabels()
              qPrintable(QString("current read_mode '%1' is not one of the offered labels %2")
                             .arg(live.toString(),
                                  joinValues(readMode.constraint.validValues))));
-
-    // freq_sel carries no labels at all, so it has to display as its tokens
-    // rather than fall back to something blank.
-    const ParameterDefinition freq = m_driver->parameter(QStringLiteral("freq_sel"));
-    QVERIFY2(freq.constraint.validValues.contains(QStringLiteral("50k")),
-             qPrintable(QString("freq_sel should offer '50k', got %1")
-                            .arg(joinValues(freq.constraint.validValues))));
-    QVERIFY2(freq.constraint.validValues.contains(
-                 m_driver->parameterValue(QStringLiteral("freq_sel")).toString()),
-             "the current readout clock should be one of the offered tokens");
 }
 
 void TestHk16011Driver::test_enumAcceptsWireToken()
@@ -852,8 +846,13 @@ void TestHk16011Driver::test_setParameterRejectsOutOfRange()
                                      QVariant::fromValue(qlonglong(128))),
              "a value above the declared maximum must be rejected");
 
+    // readout_rate_khz is declared [10, 500].
+    QVERIFY2(!m_driver->setParameter(QStringLiteral("readout_rate_khz"),
+                                     QVariant::fromValue(qlonglong(510))),
+             "a readout rate above the declared maximum must be rejected");
+
     // An enum token that is not on the device's list.
-    QVERIFY2(!m_driver->setParameter(QStringLiteral("freq_sel"), QStringLiteral("bogus")),
+    QVERIFY2(!m_driver->setParameter(QStringLiteral("read_mode"), QStringLiteral("bogus")),
              "an unlisted enum token must be rejected");
 }
 

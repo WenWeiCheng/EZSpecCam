@@ -17,7 +17,7 @@
 | 设备 | Cypress FX2 复合设备（VID `0x04B4` / PID `0x00F1`）：图像走 EP2 bulk，命令走同一设备的 **CDC 接口**（`/dev/ttyACM*`）。SDK 2026-12-26 起默认按 `04b4:00f1` 找串口桥；CH340（`1a86:55d4`）需 `-D` 覆盖。Windows 侧用 WinUSB（`04-driver/hk16011/inf/`） |
 | 平台 | Windows / Linux 共用同一棵 SDK 树（MSVC 2022 或 g++） |
 
-构建并安装 SDK（安装前缀就是插件要的 `HK16011_ROOT`，包里的版本是 0.3.0）：
+构建并安装 SDK（安装前缀就是插件要的 `HK16011_ROOT`，包里的版本是 0.3.1）：
 
 ```bash
 cmake -S 04-driver -B 04-driver/build -DCMAKE_BUILD_TYPE=Release
@@ -166,7 +166,7 @@ CLI 脚本同理；这些都要继续能用，所以 `setParameter` 收 token、
 `fromVariant` 对认不出的字符串按原样当 token 处理，保证 token 绝不会原样进 GUI、
 也绝不会以 label 的形态进设备。
 
-没有 label 的枚举项（`freq_sel` 的 `100k` / `50k`）直接显示 token 本身。
+没有 label 的枚举项直接显示 token 本身（当前固件没有这样的枚举）。
 
 ### 描述与分类由插件持有（SDK 不再上报）
 
@@ -191,7 +191,7 @@ EZSpecCam 漂移，与其让两份对不上，不如只留一份。`displayName`
 
 | 类别 | 参数 |
 |------|------|
-| Core | `exposure_time_us` `read_mode` `freq_sel` |
+| Core | `exposure_time_us` `read_mode` `readout_rate_khz` |
 | Cooling | `tec_enable` `tec_set_temp` `sensor_temp` `environment_temp` `tec_voltage` `tec_current` |
 | Info | `camera_name` `driver_ready` |
 | Advanced | `adc_gain_r` `adc_gain_g` `adc_gain_b` `adc_offset_r` `adc_offset_g` `adc_offset_b` `tec_kp` `tec_ki` `tec_kd` `mon_dwell_ms` |
@@ -205,6 +205,12 @@ EZSpecCam 漂移，与其让两份对不上，不如只留一份。`displayName`
 `mon_dwell_ms`（ADS1118 四通道遥测轮询的通道切换稳定延时，四通道一圈 =
 4×此值，下次轮转才生效）。它 pacing 的虽然是那四个 Cooling 遥测，但作为
 监控环的调节旋钮归 **`Advanced`**（与 `tec_kp/ki/kd` 同组）。
+
+**`readout_rate_khz`（2026-12 固件改版）。** 它取代原枚举 `freq_sel`
+（`100k` / `50k`），现在是 10–500 kHz、10 kHz 步进的整数，单位 kHz，默认 100；
+垂直脉宽由 RTL 按速率自适应展宽。写入会停止采集并软复位 CCD 流水线（与
+`read_mode` 相同），但帧几何不变，所以**不在** `hk16011CriticalParameters()`
+里。范围、步进和单位都由 SDK 带回，插件只补描述并归入 Core。
 
 ### isDynamic / isExtrinsic 与 parameterValue() 的实读
 

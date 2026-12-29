@@ -103,10 +103,10 @@ const QMap<QString, ParameterMetadata> &hk16011ParameterMetadata()
           { ParameterCategory::Core,
             QStringLiteral("Line binning: combines the sensor rows into a single line.\n"
                            "Image: read as an image. ") } },
-        { QStringLiteral("freq_sel"),
+        { QStringLiteral("readout_rate_khz"),
           { ParameterCategory::Core,
-            QStringLiteral("Pixel clock used to shift accumulated charge out of the CCD.\n "
-                           "It bounds the shortest exposure the sensor can use.") } },
+            QStringLiteral("Readout rate used to shift charge out of the CCD and digitize it,\n"
+                           "in kHz. Changing it stops capture and resets the CCD pipeline.") } },
         { QStringLiteral("adc_gain_r"),
           { ParameterCategory::Advanced,
             QStringLiteral("Analog gain applied to the red channel before conversion, in V/V.") } },
@@ -597,8 +597,8 @@ void Hk16011Driver::buildParameterTable()
             // label. The device still speaks tokens, hence the two maps that
             // translate in both directions — validValues is also the validation
             // set and the value stored for the parameter, so a bare token would
-            // never match the combo's currentData(). Items without a label (the
-            // readout clock, "100k"/"50k") display as the token itself.
+            // never match the combo's currentData(). Items without a label
+            // display as the token itself.
             QHash<QString, QString> labelByToken;
             QHash<QString, QString> tokenByLabel;
             const size_t itemCount =
