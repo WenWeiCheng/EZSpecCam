@@ -46,10 +46,42 @@ void listParameters(ICameraDriver *driver)
         if (def.isReadOnly)  flags += " [readonly]";
         if (def.isExtrinsic) flags += " [extrinsic]";
         if (def.isDynamic)   flags += " [dynamic]";
-        qInfo().noquote() << QString("  %1 = %2 (%3)%4")
+        QString hint;
+        if (!def.isReadOnly)
+        {
+            const ParameterConstraint &c = def.constraint;
+            QStringList parts;
+            switch (def.type)
+            {
+            case ParameterType::FloatRange:
+            case ParameterType::IntRange:
+                parts << QString("range=[%1, %2]").arg(c.minValue).arg(c.maxValue);
+                if (c.step > 0) parts << QString("step=%1").arg(c.step);
+                if (!c.unit.isEmpty()) parts << QString("unit=%1").arg(c.unit.first());
+                break;
+            case ParameterType::FloatCollection:
+            case ParameterType::IntCollection:
+            case ParameterType::StringCollection:
+            {
+                QStringList values;
+                for (const QVariant &v : c.validValues) values << v.toString();
+                if (!values.isEmpty()) parts << QString("valid={%1}").arg(values.join(", "));
+                break;
+            }
+            case ParameterType::String:
+                parts << "string";
+                break;
+            case ParameterType::Boolean:
+                parts << "valid={true, false}";
+                break;
+            }
+            if (!parts.isEmpty()) hint = " [" + parts.join(", ") + "]";
+        }
+        qInfo().noquote() << QString("  %1 = %2 (%3)%4%5")
             .arg(name, -28)
             .arg(val.toString(), -16)
             .arg(def.displayName)
+            .arg(hint)
             .arg(flags);
     }
 }
