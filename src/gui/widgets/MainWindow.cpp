@@ -1951,8 +1951,18 @@ void MainWindow::on_histogram_triggered()
         m_histogramWindow = new HistogramWindow(this);
     }
 
-    if (m_imageViewWidget->hasImage()) {
-        m_histogramWindow->setImage(m_imageViewWidget->image());
+    // 两个视图都能统计：imageView 用二维图，spectrumView 用当前帧的 1 行图
+    //（1D 相机本身就只有一行；软件垂直合并后也是一行）
+    QImage image;
+    if (m_imageViewActive) {
+        if (m_imageViewWidget->hasImage()) {
+            image = m_imageViewWidget->image();
+        }
+    } else if (m_currentFrame.isValid() && m_currentFrame.image.height() == 1) {
+        image = m_currentFrame.image;
+    }
+    if (!image.isNull()) {
+        m_histogramWindow->setImage(image);
     }
 
     m_histogramWindow->show();
@@ -2244,11 +2254,16 @@ void MainWindow::updateDisplay(const ImageData &frame, bool force)
                 m_profileWindow->updateProfile(x, y, rowData, colData);
             }
         }
+    }
 
-        if (m_histogramWindow && m_histogramWindow->isVisible()) {
-            // 和图像视图保持同一份数据：去尖峰开着时统计的也是修补后的图，
-            // 否则右侧看到的和直方图对不上
-            m_histogramWindow->setImage(m_imageViewWidget->image());
+    // 直方图统计当前视图看到的数据：imageView 用二维图，spectrumView 用
+    // 当前帧的 1 行图（1D 相机或软件垂直合并的结果）。和视图保持同一份数据，
+    // 去尖峰开着时统计的也是修补后的图，否则看到的和直方图对不上
+    if (m_histogramWindow && m_histogramWindow->isVisible()) {
+        const QImage &histogramImage = (height == 1) ? frame.image
+                                                     : m_imageViewWidget->image();
+        if (!histogramImage.isNull()) {
+            m_histogramWindow->setImage(histogramImage);
         }
     }
 }
@@ -2268,9 +2283,10 @@ void MainWindow::switchView(int height)
         QCoreApplication::processEvents();
     }
 
-    // 直方图只统计图像，去尖峰两种视图都有：直方图菜单项跟着视图走，
-    // 去尖峰的两个菜单项在第一帧确定视图后就可以一直放开。只在模式真的变了
-    // 时才动，switchView 是每帧都调的，没必要每帧都去碰一遍 QAction。
+    // 直方图两种视图都有可统计的数据（spectrumView 统计 1 行图），去尖峰
+    // 两种视图也都有：这些菜单项在第一帧确定视图后就可以一直放开。
+    // Save Spectrum 仍然只在 spectrumView 可用。只在模式真的变了时才动，
+    // switchView 是每帧都调的，没必要每帧都去碰一遍 QAction。
     // 首帧必须走一次，菜单项的初始状态都是禁用的（见 MainWindowUi）
     const bool imageViewActive = (height != 1);
     if (!m_viewModeKnown) {
@@ -2278,14 +2294,13 @@ void MainWindow::switchView(int height)
         m_imageViewActive = imageViewActive;
         ui->menuActionDespike->setEnabled(true);
         ui->menuActionDespikeSettings->setEnabled(true);
-        ui->menuActionHistogram->setEnabled(imageViewActive);
+        ui->menuActionHistogram->setEnabled(true);
         ui->menuActionSaveSpectrum->setEnabled(!imageViewActive);
         ui->menuActionSaveSpectrumAs->setEnabled(!imageViewActive);
         return;
     }
     if (imageViewActive != m_imageViewActive) {
         m_imageViewActive = imageViewActive;
-        ui->menuActionHistogram->setEnabled(imageViewActive);
         ui->menuActionSaveSpectrum->setEnabled(!imageViewActive);
         ui->menuActionSaveSpectrumAs->setEnabled(!imageViewActive);
     }

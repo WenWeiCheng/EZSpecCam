@@ -196,7 +196,7 @@ private:
 
     int m_frameCount = 0;
     int m_autoSaveFrameCounter = 0;
-    //! 当前是否停在 imageView。直方图入口只在这个模式下可点
+    //! 当前是否停在 imageView。Save Spectrum 入口只在这个模式下可点
     bool m_imageViewActive = false;
     //! switchView 是否已经跑过至少一次。首帧之前两种视图都还没有数据，光靠
     //! m_imageViewActive 的初值分不清「还没定过」和「确定停在 spectrumView」，

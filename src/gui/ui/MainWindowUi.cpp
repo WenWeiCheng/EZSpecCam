@@ -95,8 +95,8 @@ void MainWindowUi::createMenuBar(QMainWindow *mainWindow)
     menuActionHistogram = new QAction("&Histogram", mainWindow);
     menuActionHistogram->setShortcut(QKeySequence(Qt::Key_H));
     menuActionHistogram->setShortcutContext(Qt::ApplicationShortcut);
-    // 直方图统计的是图像，spectrumView 模式下没有可统计的对象，
-    // 等切到 imageView 再由 MainWindow::switchView 放开
+    // 直方图两种视图都能用（spectrumView 统计 1 行图），等第一帧确定视图后
+    // 再由 MainWindow::switchView 放开
     menuActionHistogram->setEnabled(false);
 
     // 用 QActionGroup 做互斥，选中哪一项就是当前的配色来源

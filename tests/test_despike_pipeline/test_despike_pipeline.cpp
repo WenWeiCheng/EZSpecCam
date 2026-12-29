@@ -27,6 +27,7 @@
 #include "CameraTypes.h"
 #include "widgets/MainWindow.h"
 #include "widgets/display/ImageViewWidget.h"
+#include "widgets/display/HistogramWindow.h"
 #include "widgets/display/LineViewWidget.h"
 #include "widgets/dialogs/AxisDialog.h"
 #include "widgets/dialogs/PlotDialog.h"
@@ -112,6 +113,7 @@ private slots:
     void test_save_includes_despike();
     void test_save_spectrum_uses_current_axis_calibration();
     void test_view_menu_in_context_menus();
+    void test_histogram_works_in_spectrum_view();
     void test_axis_dialog_applies_axis_settings();
     void test_plot_dialog_applies_plot_settings();
 
@@ -435,7 +437,7 @@ void TestDespikePipeline::test_view_menu_in_context_menus()
     QCoreApplication::processEvents();
     QCoreApplication::processEvents();
     QVERIFY(spectrumView->hasData());
-    QVERIFY2(!histogramAction->isEnabled(), "光谱视图下直方图应当禁用");
+    QVERIFY2(histogramAction->isEnabled(), "光谱视图下直方图也应当可用");
 
     auto *spectrumPlot = spectrumView->findChild<QCustomPlot *>();
     QVERIFY(spectrumPlot);
@@ -462,6 +464,57 @@ void TestDespikePipeline::test_view_menu_in_context_menus()
         QStringLiteral("lineContextActionResetZoom"));
     QVERIFY2(reset, "SpectrumView 右键菜单缺少 Reset zoom");
     QVERIFY(reset->isEnabled());
+}
+
+void TestDespikePipeline::test_histogram_works_in_spectrum_view()
+{
+    MainWindow window;
+    window.resize(1130, 870);
+    window.show();
+    QCoreApplication::processEvents();
+    QTest::qWait(50);
+
+    // 1D 相机：图像本身就是 1 行，显示直接切到 spectrumView
+    QImage oneRow(kWidth, 1, QImage::Format_Grayscale16);
+    ushort *line = reinterpret_cast<ushort *>(oneRow.scanLine(0));
+    for (int x = 0; x < kWidth; ++x) {
+        line[x] = static_cast<ushort>(x < kWidth / 2 ? 100 : 1000);
+    }
+
+    deliverFrame(window, oneRow);
+    QTest::qWait(50);
+
+    auto *spectrumView = window.findChild<LineViewWidget *>();
+    QVERIFY(spectrumView);
+    QVERIFY(spectrumView->hasData());
+
+    QAction *histogramAction = findAction(window, QStringLiteral("Histogram"));
+    QVERIFY(histogramAction);
+    QVERIFY2(histogramAction->isEnabled(), "1D 图像进入 spectrumView 后直方图应当可用");
+    histogramAction->trigger();
+    QCoreApplication::processEvents();
+
+    auto *histogram = window.findChild<HistogramWindow *>();
+    QVERIFY(histogram);
+    QCOMPARE(histogram->maxValue(), 65535);
+    QCOMPARE(histogram->totalPixelCount(), kWidth);
+
+    histogram->setValuesPerBin(1);
+    QCOMPARE(histogram->binCount(), 65536);
+    QCOMPARE(histogram->binCounts().at(100), kWidth / 2);
+    QCOMPARE(histogram->binCounts().at(1000), kWidth / 2);
+
+    // 光谱视图下直方图开着时，新帧也要跟着刷新
+    QImage nextRow(kWidth, 1, QImage::Format_Grayscale16);
+    ushort *nextLine = reinterpret_cast<ushort *>(nextRow.scanLine(0));
+    for (int x = 0; x < kWidth; ++x) {
+        nextLine[x] = static_cast<ushort>(2000);
+    }
+    deliverFrame(window, nextRow);
+    QTest::qWait(50);
+    QCOMPARE(histogram->totalPixelCount(), kWidth);
+    QCOMPARE(histogram->binCounts().at(100), 0);
+    QCOMPARE(histogram->binCounts().at(2000), kWidth);
 }
 
 void TestDespikePipeline::test_axis_dialog_applies_axis_settings()
