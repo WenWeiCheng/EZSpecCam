@@ -1,6 +1,7 @@
 #include <QTest>
 #include <QSignalSpy>
 #include <QDebug>
+#include <QFile>
 #include <QSharedPointer>
 #include <QTemporaryDir>
 
@@ -8,6 +9,7 @@
 #include "core/CameraTypes.h"
 #include "plugins/mock/MockCameraDriver.h"
 #include "cli/HeadlessController.h"
+#include "cli/SequenceRunner.h"
 
 class TestHeadlessController : public QObject
 {
@@ -118,6 +120,82 @@ private slots:
 
         QCOMPARE(fixedCounter, 0);
         QCOMPARE(buggyCounter, 1);
+    }
+
+    /// capture.configure accepts arrays; expansion produces the cartesian
+    /// product while scalar parameters stay fixed.
+    void test_capture_configure_parameter_scan_is_parsed()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString path = dir.filePath("scan.json");
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write(R"({
+            "steps": [
+                {
+                    "capture": {
+                        "configure": {
+                            "exposure": [100, 200],
+                            "gain": [1.0, 2.0]
+                        },
+                        "frames": 5,
+                        "output": "./qhy990/dark",
+                        "prefix": "emva_dark"
+                    }
+                }
+            ]
+        })");
+        file.close();
+
+        SequenceRunner runner;
+        QVERIFY2(runner.loadFromFile(path), qPrintable(runner.errorString()));
+        QCOMPARE(runner.steps().size(), 1);
+
+        const SequenceStep &step = runner.steps().first();
+        QCOMPARE(step.type, SequenceStep::Capture);
+        QCOMPARE(step.frames, 5);
+        QCOMPARE(step.outputDir, QStringLiteral("./qhy990/dark"));
+        QCOMPARE(step.prefix, QStringLiteral("emva_dark"));
+        QVERIFY(step.parameters.value("exposure").typeId() == QMetaType::QVariantList);
+        QCOMPARE(step.parameters.value("exposure").toList().size(), 2);
+
+        const QVector<QVariantMap> combinations =
+            expandParameterCombinations(step.parameters);
+        QCOMPARE(combinations.size(), 4);
+
+        const double expected[][2] = {
+            {100.0, 1.0}, {100.0, 2.0}, {200.0, 1.0}, {200.0, 2.0}
+        };
+        for (int i = 0; i < 4; ++i)
+        {
+            QCOMPARE(combinations[i].size(), 2);
+            QCOMPARE(combinations[i].value("exposure").toDouble(), expected[i][0]);
+            QCOMPARE(combinations[i].value("gain").toDouble(), expected[i][1]);
+        }
+    }
+
+    void test_sequence_rejects_empty_parameter_array()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString path = dir.filePath("empty.json");
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write(R"({
+            "steps": [
+                {
+                    "capture": {
+                        "configure": { "exposure": [] }
+                    }
+                }
+            ]
+        })");
+        file.close();
+
+        SequenceRunner runner;
+        QVERIFY(!runner.loadFromFile(path));
+        QVERIFY(runner.errorString().contains("empty array"));
     }
 
 private:

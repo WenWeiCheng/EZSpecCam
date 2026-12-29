@@ -165,6 +165,10 @@ For workflows requiring multiple configurations or stabilized conditions, use `-
 ```json
 {
     "capture": {
+        "configure": {
+            "exposure": 200,
+            "gain": 5.0
+        },
         "frames": 10,
         "output": "./subdir",
         "format": "csv",
@@ -174,6 +178,34 @@ For workflows requiring multiple configurations or stabilized conditions, use `-
 ```
 
 (As noted above, a legacy `save_metadata` field here is accepted but ignored.)
+
+### Parameter Scans
+
+Both a standalone `configure` block and the `configure` sub-object inside
+`capture` accept arrays. Every array is expanded into a cartesian product of
+combinations, and each combination is applied before capturing:
+
+```json
+{
+    "capture": {
+        "configure": {
+            "exposure": [100, 200, 300, 400],
+            "gain": [1.0, 2.0]
+        },
+        "frames": 5,
+        "output": "./qhy990/dark",
+        "prefix": "emva_dark"
+    }
+}
+```
+
+This performs 8 captures (4 exposures × 2 gains). Non-array values are applied
+to every combination. Combination order follows parameter-name order; later
+names vary fastest. An empty array is rejected when loading the sequence.
+
+When arrays appear in a standalone `configure` step, all combinations are
+applied in sequence, so only the last combination remains active for the next
+step. Use `configure` inside `capture` for parameter sweeps.
 
 **`wait_stable`** — Poll an extrinsic parameter until it stabilizes.
 

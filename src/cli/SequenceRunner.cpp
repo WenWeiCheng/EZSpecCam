@@ -7,6 +7,64 @@
 #include <QJsonObject>
 #include <QJsonArray>
 
+namespace
+{
+
+bool isArrayValue(const QVariant &value)
+{
+    return value.typeId() == QMetaType::QVariantList;
+}
+
+bool readConfigure(const QJsonObject &cfg, QVariantMap &parameters, int stepIndex, QString &error)
+{
+    for (auto it = cfg.begin(); it != cfg.end(); ++it)
+    {
+        QVariant value = it.value().toVariant();
+        if (isArrayValue(value) && value.toList().isEmpty())
+        {
+            error = QString("Step %1: parameter '%2' has an empty array")
+                .arg(stepIndex).arg(it.key());
+            return false;
+        }
+        parameters[it.key()] = value;
+    }
+    return true;
+}
+
+}
+
+QVector<QVariantMap> expandParameterCombinations(const QVariantMap &params)
+{
+    QVector<QVariantMap> result;
+    result.append(QVariantMap());
+
+    for (auto it = params.constBegin(); it != params.constEnd(); ++it)
+    {
+        QVector<QVariant> values;
+        if (isArrayValue(it.value()))
+            values = it.value().toList();
+        else
+            values = { it.value() };
+
+        if (values.isEmpty())
+            return {};
+
+        QVector<QVariantMap> next;
+        next.reserve(result.size() * values.size());
+        for (const QVariantMap &combination : result)
+        {
+            for (const QVariant &value : values)
+            {
+                QVariantMap expanded = combination;
+                expanded.insert(it.key(), value);
+                next.append(expanded);
+            }
+        }
+        result = next;
+    }
+    return result;
+}
+
 bool SequenceRunner::loadFromFile(const QString &filePath)
 {
     QFile file(filePath);
@@ -50,8 +108,8 @@ bool SequenceRunner::loadFromFile(const QString &filePath)
         {
             step.type = SequenceStep::Configure;
             QJsonObject cfg = stepObj["configure"].toObject();
-            for (auto it = cfg.begin(); it != cfg.end(); ++it)
-                step.parameters[it.key()] = it.value().toVariant();
+            if (!readConfigure(cfg, step.parameters, m_steps.size(), m_error))
+                return false;
         }
         else if (stepObj.contains("capture"))
         {
@@ -62,6 +120,12 @@ bool SequenceRunner::loadFromFile(const QString &filePath)
             if (cap.contains("format"))  step.outputExtension = cli::cliFormatToExtension(cap["format"].toString());
             if (cap.contains("prefix")) step.prefix = cap["prefix"].toString();
             if (cap.contains("suffix")) step.suffix = cap["suffix"].toString();
+            if (cap.contains("configure"))
+            {
+                QJsonObject cfg = cap["configure"].toObject();
+                if (!readConfigure(cfg, step.parameters, m_steps.size(), m_error))
+                    return false;
+            }
             // save_metadata 字段已废弃，被忽略
         }
         else if (stepObj.contains("wait_stable"))

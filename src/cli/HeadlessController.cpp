@@ -127,16 +127,43 @@ int runSequence(ICameraDriver *driver, const HeadlessOptions &opts,
         switch (step.type)
         {
         case SequenceStep::Configure:
-            applyClampedSet(driver, step.parameters, QStringLiteral("  "));
+        {
+            const QVector<QVariantMap> combinations = expandParameterCombinations(step.parameters);
+            if (combinations.isEmpty())
+            {
+                qCritical() << "Empty parameter combinations in configure step";
+                return -1;
+            }
+            for (int c = 0; c < combinations.size(); ++c)
+            {
+                if (combinations.size() > 1)
+                    qInfo().noquote() << QString("  Combination %1/%2")
+                        .arg(c + 1).arg(combinations.size());
+                applyClampedSet(driver, combinations[c], QStringLiteral("  "));
+            }
             break;
+        }
         case SequenceStep::Capture:
         {
             QString outDir = step.outputDir.isEmpty()    ? opts.outputDir         : step.outputDir;
             QString ext    = step.outputExtension.isEmpty() ? opts.outputExtension : step.outputExtension;
             QString pfx    = step.prefix.isEmpty()       ? opts.prefix            : step.prefix;
             QString sfx    = step.suffix.isEmpty()       ? opts.suffix            : step.suffix;
-            if (captureFrames(driver, step.frames, outDir, ext, pfx, sfx) < 0)
+            const QVector<QVariantMap> combinations = expandParameterCombinations(step.parameters);
+            if (combinations.isEmpty())
+            {
+                qCritical() << "Empty parameter combinations in capture step";
                 return -1;
+            }
+            for (int c = 0; c < combinations.size(); ++c)
+            {
+                if (combinations.size() > 1)
+                    qInfo().noquote() << QString("  Combination %1/%2")
+                        .arg(c + 1).arg(combinations.size());
+                applyClampedSet(driver, combinations[c], QStringLiteral("  "));
+                if (captureFrames(driver, step.frames, outDir, ext, pfx, sfx) < 0)
+                    return -1;
+            }
             break;
         }
         case SequenceStep::WaitStable:
