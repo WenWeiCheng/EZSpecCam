@@ -35,55 +35,86 @@ void listCameras()
     if (!found) qInfo() << "  (none)";
 }
 
+QString formatAllowedValues(const ParameterDefinition &def)
+{
+    if (def.isReadOnly)
+        return "-";
+
+    const ParameterConstraint &c = def.constraint;
+    switch (def.type)
+    {
+    case ParameterType::FloatRange:
+    case ParameterType::IntRange:
+    {
+        QString text = QString("%1..%2").arg(c.minValue).arg(c.maxValue);
+        if (c.step > 0) text += QString(" step %1").arg(c.step);
+        if (!c.unit.isEmpty()) text += " " + c.unit.first();
+        return text;
+    }
+    case ParameterType::FloatCollection:
+    case ParameterType::IntCollection:
+    case ParameterType::StringCollection:
+    {
+        QStringList values;
+        for (const QVariant &v : c.validValues) values << v.toString();
+        return values.isEmpty() ? "-" : values.join(", ");
+    }
+    case ParameterType::String:
+        return "any string";
+    case ParameterType::Boolean:
+        return "true, false";
+    }
+    return "-";
+}
+
 void listParameters(ICameraDriver *driver)
 {
-    qInfo() << "Parameters for" << driver->cameraId() << ":";
+    QStringList headers = { "Name", "Value", "Allowed Values", "Flags", "Description" };
+    QVector<QStringList> rows;
+    rows.reserve(driver->parameterNames().size());
     for (const QString &name : driver->parameterNames())
     {
         ParameterDefinition def = driver->parameter(name);
         QVariant val = driver->parameterValue(name);
-        QString flags;
-        if (def.isReadOnly)  flags += " [readonly]";
-        if (def.isExtrinsic) flags += " [extrinsic]";
-        if (def.isDynamic)   flags += " [dynamic]";
-        QString hint;
-        if (!def.isReadOnly)
-        {
-            const ParameterConstraint &c = def.constraint;
-            QStringList parts;
-            switch (def.type)
-            {
-            case ParameterType::FloatRange:
-            case ParameterType::IntRange:
-                parts << QString("range=[%1, %2]").arg(c.minValue).arg(c.maxValue);
-                if (c.step > 0) parts << QString("step=%1").arg(c.step);
-                if (!c.unit.isEmpty()) parts << QString("unit=%1").arg(c.unit.first());
-                break;
-            case ParameterType::FloatCollection:
-            case ParameterType::IntCollection:
-            case ParameterType::StringCollection:
-            {
-                QStringList values;
-                for (const QVariant &v : c.validValues) values << v.toString();
-                if (!values.isEmpty()) parts << QString("valid={%1}").arg(values.join(", "));
-                break;
-            }
-            case ParameterType::String:
-                parts << "string";
-                break;
-            case ParameterType::Boolean:
-                parts << "valid={true, false}";
-                break;
-            }
-            if (!parts.isEmpty()) hint = " [" + parts.join(", ") + "]";
-        }
-        qInfo().noquote() << QString("  %1 = %2 (%3)%4%5")
-            .arg(name, -28)
-            .arg(val.toString(), -16)
-            .arg(def.displayName)
-            .arg(hint)
-            .arg(flags);
+        QStringList flags;
+        if (def.isReadOnly)  flags << "readonly";
+        if (def.isExtrinsic) flags << "extrinsic";
+        if (def.isDynamic)   flags << "dynamic";
+        rows.append({ name, val.toString(), formatAllowedValues(def),
+                      flags.isEmpty() ? QStringLiteral("-") : flags.join(", "),
+                      def.displayName });
     }
+
+    QVector<int> widths(headers.size(), 0);
+    for (const QStringList &row : rows)
+    {
+        for (int col = 0; col < headers.size(); ++col)
+            widths[col] = qMax(widths[col], row.value(col).size());
+    }
+    for (int col = 0; col < headers.size(); ++col)
+        widths[col] = qMax(widths[col], headers[col].size());
+
+    auto formatRow = [&](const QStringList &row)
+    {
+        QStringList cells;
+        for (int col = 0; col < headers.size(); ++col)
+        {
+            if (col == headers.size() - 1)
+                cells << row.value(col);
+            else
+                cells << row.value(col).leftJustified(widths[col]);
+        }
+        return cells.join("  ");
+    };
+
+    qInfo() << "Parameters for" << driver->cameraId() << ":";
+    qInfo().noquote() << formatRow(headers);
+    QStringList separators;
+    for (int col = 0; col < headers.size(); ++col)
+        separators << QString(widths[col], '-');
+    qInfo().noquote() << separators.join("  ");
+    for (const QStringList &row : rows)
+        qInfo().noquote() << formatRow(row);
 }
 
 }

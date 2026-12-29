@@ -26,7 +26,7 @@ ezspeccam --camera mock-001 --set exposure=500 --set gain=5.5 --frames 5
 |--------|-------------|
 | `--list` | Enumerate all available cameras and exit |
 | `--camera <id>` | Camera ID to connect to (required for all other operations) |
-| `--list-params` | List all parameters with current values, valid ranges or values, units, and flags. Exit after listing. |
+| `--list-params` | Print all parameters as a table with current values, allowed values/ranges, flags, and descriptions. Exit after listing. |
 
 ### Parameters
 
