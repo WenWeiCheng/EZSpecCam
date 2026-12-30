@@ -203,6 +203,33 @@ This performs 8 captures (4 exposures × 2 gains). Non-array values are applied
 to every combination. Combination order follows parameter-name order; later
 names vary fastest. An empty array is rejected when loading the sequence.
 
+For large sweeps, a scalar string of the form `"min:max:step"` is shorthand
+for an inclusive numeric range. For example, `"100:1000:100"` expands to
+`100, 200, 300, ..., 1000` (10 values):
+
+```json
+{
+    "capture": {
+        "configure": {
+            "exposure": "100:1000:100",
+            "gain": [1.0, 2.0]
+        },
+        "frames": 5
+    }
+}
+```
+
+This performs 20 captures (10 exposures × 2 gains). Both endpoints are always
+included: when `max - min` is not a multiple of `step`, the final interval is
+shorter (for example `"0:10:3"` gives `0, 3, 6, 9, 10`). Fractional values such
+as `"0.5:2.0:0.25"` are supported. `step` must be greater than 0 and `min` must
+not be greater than `max`; otherwise the sequence is rejected when loading,
+naming the offending step and parameter.
+
+Range syntax applies only to a top-level string. Array elements are taken
+literally, so to pass a string parameter that itself looks like a range, wrap
+it in an array: `["1:2:3"]`.
+
 When arrays appear in a standalone `configure` step, all combinations are
 applied in sequence, so only the last combination remains active for the next
 step. Use `configure` inside `capture` for parameter sweeps.

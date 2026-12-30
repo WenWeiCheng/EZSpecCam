@@ -6,14 +6,133 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonArray>
+#include <QtMath>
+
+#include <cmath>
+#include <limits>
 
 namespace
 {
+
+constexpr double kMaxRangeValueCount = 1000000.0;
 
 bool isArrayValue(const QVariant &value)
 {
     return value.typeId() == QMetaType::QVariantList;
 }
+
+bool parseNumberToken(const QString &token, double &value)
+{
+    bool ok = false;
+    value = token.trimmed().toDouble(&ok);
+    return ok && std::isfinite(value);
+}
+
+bool isIntegerToken(const QString &token)
+{
+    bool ok = false;
+    token.trimmed().toLongLong(&ok);
+    return ok;
+}
+
+QVariant makeRangeValue(double value, bool allIntegers)
+{
+    if (allIntegers && value >= std::numeric_limits<int>::min()
+        && value <= std::numeric_limits<int>::max())
+    {
+        return QVariant(static_cast<int>(qRound(value)));
+    }
+    return QVariant(value);
+}
+
+} // namespace
+
+bool expandParameterValue(const QVariant &value, QVariantList &values, QString &error)
+{
+    values.clear();
+    error.clear();
+
+    if (isArrayValue(value))
+    {
+        values = value.toList();
+        return true;
+    }
+
+    if (value.typeId() != QMetaType::QString)
+    {
+        values.append(value);
+        return true;
+    }
+
+    const QString text = value.toString();
+    const QStringList parts = text.split(':');
+    if (parts.size() != 3)
+    {
+        values.append(value);
+        return true;
+    }
+
+    double min = 0.0;
+    double max = 0.0;
+    double step = 0.0;
+    if (!parseNumberToken(parts[0], min)
+        || !parseNumberToken(parts[1], max)
+        || !parseNumberToken(parts[2], step))
+    {
+        values.append(value);
+        return true;
+    }
+
+    if (step <= 0.0)
+    {
+        error = QStringLiteral("step must be greater than 0");
+        return false;
+    }
+    if (min > max)
+    {
+        error = QStringLiteral("min must not be greater than max");
+        return false;
+    }
+
+    const double intervalCount = std::floor((max - min) / step);
+    if (!std::isfinite(intervalCount) || intervalCount > kMaxRangeValueCount)
+    {
+        error = QStringLiteral("range expands to more than %1 values")
+            .arg(static_cast<qint64>(kMaxRangeValueCount));
+        return false;
+    }
+
+    const bool allIntegers = isIntegerToken(parts[0])
+        && isIntegerToken(parts[1])
+        && isIntegerToken(parts[2]);
+    const double epsilon = qMax(step, qMax(qAbs(max), 1.0)) * 1e-12;
+    const int count = static_cast<int>(intervalCount);
+    values.reserve(count + 2);
+    for (int i = 0; i <= count; ++i)
+    {
+        double current = min + step * i;
+        if (current > max)
+            current = max;
+        values.append(makeRangeValue(current, allIntegers));
+    }
+
+    double last = values.last().toDouble();
+    if (last < max)
+    {
+        if (max - last <= epsilon)
+        {
+            values.last() = makeRangeValue(max, allIntegers);
+        }
+        else
+        {
+            values.append(makeRangeValue(max, allIntegers));
+        }
+    }
+    return true;
+}
+
+namespace
+{
 
 bool readConfigure(const QJsonObject &cfg, QVariantMap &parameters, int stepIndex, QString &error)
 {
@@ -24,6 +143,14 @@ bool readConfigure(const QJsonObject &cfg, QVariantMap &parameters, int stepInde
         {
             error = QString("Step %1: parameter '%2' has an empty array")
                 .arg(stepIndex).arg(it.key());
+            return false;
+        }
+        QVariantList expanded;
+        QString rangeError;
+        if (!expandParameterValue(value, expanded, rangeError))
+        {
+            error = QString("Step %1: parameter '%2' has invalid range '%3': %4")
+                .arg(stepIndex).arg(it.key()).arg(value.toString(), rangeError);
             return false;
         }
         parameters[it.key()] = value;
@@ -40,11 +167,10 @@ QVector<QVariantMap> expandParameterCombinations(const QVariantMap &params)
 
     for (auto it = params.constBegin(); it != params.constEnd(); ++it)
     {
-        QVector<QVariant> values;
-        if (isArrayValue(it.value()))
-            values = it.value().toList();
-        else
-            values = { it.value() };
+        QVariantList values;
+        QString error;
+        if (!expandParameterValue(it.value(), values, error))
+            return {};
 
         if (values.isEmpty())
             return {};
