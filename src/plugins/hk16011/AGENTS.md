@@ -24,7 +24,7 @@ cmake -S 04-driver -B 04-driver/build -DCMAKE_BUILD_TYPE=Release
 cmake --install 04-driver/build --prefix C:/sdk/hk16011
 ```
 
-**参数总量 36 个**，由 `LISTPARAMS` + 逐个 `GETINFO` 在 `HK16011_Open` 时探测并缓存。
+**参数总量 38 个**，由 `LISTPARAMS` + 逐个 `GETINFO` 在 `HK16011_Open` 时探测并缓存。
 
 ---
 
@@ -194,7 +194,7 @@ EZSpecCam 漂移，与其让两份对不上，不如只留一份。`displayName`
 | Core | `exposure_time_us` `read_mode` `readout_rate_khz` |
 | Cooling | `tec_enable` `tec_set_temp` `sensor_temp` `environment_temp` `tec_voltage` `tec_current` |
 | Info | `camera_name` `driver_ready` |
-| Advanced | `adc_gain_r` `adc_gain_g` `adc_gain_b` `adc_offset_r` `adc_offset_g` `adc_offset_b` `tec_kp` `tec_ki` `tec_kd` `mon_dwell_ms` |
+| Advanced | `adc_gain_r` `adc_gain_g` `adc_gain_b` `adc_offset_r` `adc_offset_g` `adc_offset_b` `tec_kp` `tec_ki` `tec_kd` `tec_pid_enable` `tec_vcont` `mon_dwell_ms` |
 | Debug | `mock_mode` `cdsclk_delay` `image_width` `image_height` `bevel_left` `bevel_top` `bevel_right` `bevel_bottom` `blank_left` `blank_right` `frame_capacity` `exception_flag` `exception_cnt` |
 
 **只读 ≠ Info。** `sensor_temp` 等四个遥测虽然只读，但归 `Cooling` —— 它们和
@@ -211,6 +211,13 @@ EZSpecCam 漂移，与其让两份对不上，不如只留一份。`displayName`
 垂直脉宽由 RTL 按速率自适应展宽。写入会停止采集并软复位 CCD 流水线（与
 `read_mode` 相同），但帧几何不变，所以**不在** `hk16011CriticalParameters()`
 里。范围、步进和单位都由 SDK 带回，插件只补描述并归入 Core。
+
+**`tec_pid_enable` / `tec_vcont`（2027-01 固件改版）。** 前者是 PID 闭环开关
+（默认 1），后者是开环 DAC 输出电压（0–2.5 V，1.25 V 对应 Vtec = 0，默认 1.25 V）。
+`tec_pid_enable = 0` 时 `TecCtrl_Tick` 不再运行 PID，`tec_vcont` 直接驱动 DAC；
+仅当 `tec_enable = 1` 且 PID 关闭时才立即输出，否则只保存设定值。切换闭环/开环
+会复位 PID。两者都是 TEC 环路的调试/调参旋钮，和 `tec_kp/ki/kd` 一起归
+**`Advanced`**，不放进日常使用的 `Cooling`。
 
 ### isDynamic / isExtrinsic 与 parameterValue() 的实读
 
@@ -301,7 +308,7 @@ SDK 没有独立的发现接口，所以 `enumerate()` 直接 `HK16011_Open()` �
 **`fetch_list()` ~310 ms**。串口打开里的探测会先 flush tty 输入并把 FX2 CDC
 里上一次主机残留的字节排空（~50 ms），再发 `LISTPARAMS` 并跳过所有非 `OK`
 行；否则上一次进程留下的半行回复会让首次枚举读错行而失败。`Open` 会预热参数
-缓存，即 `LISTPARAMS` + 每个参数一次 `GETINFO`，共 36 次 UART 往返；115200
+缓存，即 `LISTPARAMS` + 每个参数一次 `GETINFO`，共 38 次 UART 往返；115200
 波特率下每次往返约 8–10 ms。
 
 需要知道这个开销的几个位置：
@@ -310,7 +317,7 @@ SDK 没有独立的发现接口，所以 `enumerate()` 直接 `HK16011_Open()` �
   再一次），而 `AppController` 跑在 `m_controllerThread` 上，**同时负责把驱动
   的 `frameReady()` 转发出去**。实时采集中触发扫描会卡住帧转发，而 SDK 帧队列
   只有 4 帧深，扫一次就可能丢帧。
-- 测试里每次 `connectAndGetId()` 都要付这一次的耗时，全套 47 个用例约 53 秒。
+- 测试里每次 `connectAndGetId()` 都要付这一次的耗时，全套 49 个用例约 56 秒。
 
 **另一个必须知道的副作用**：打开失败时相机会**直接从列表里消失**，
 而 `PluginLoader::scan()` 完全不处理 `enumerate()` 的返回值
@@ -372,9 +379,9 @@ SDK，不会各自漂移。早期版本自己从 `$ENV{HK16011_ROOT}` 重新推�
 覆盖范围：`enumerate` / 连接与重连 / 非法 id / 断开、逐个参数定义合法性、
 枚举的 label 与 token 双向换算、枚举写入是否真的到达设备（靠重连后复读）、
 `exposure_time_us` 单位换算、
-14 个已验证可回读参数各一个用例、只读参数与 Cooling 遥测、越界与未知参数拒绝、
+16 个已验证可回读参数各一个用例、只读参数与 Cooling 遥测、越界与未知参数拒绝、
 批量语义与关键参数整批拒绝、单帧 / 定量 / 实时采集、`driver_ready` 的定义与
-只读、未上电时采集被拒。共 47 项。
+只读、未上电时采集被拒。共 49 项。
 
 ---
 

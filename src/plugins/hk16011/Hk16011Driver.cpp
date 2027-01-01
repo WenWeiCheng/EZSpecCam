@@ -179,6 +179,16 @@ const QMap<QString, ParameterMetadata> &hk16011ParameterMetadata()
         { QStringLiteral("tec_kd"),
           { ParameterCategory::Advanced,
             QStringLiteral("Derivative term of the cooler PID loop.\nError is the temperature difference.") } },
+        { QStringLiteral("tec_pid_enable"),
+          { ParameterCategory::Advanced,
+            QStringLiteral("Enables the cooler's closed-loop PID control. When off, the TEC\n"
+                           "output follows tec_vcont directly (open loop). Switching modes\n"
+                           "resets the PID loop.") } },
+        { QStringLiteral("tec_vcont"),
+          { ParameterCategory::Advanced,
+            QStringLiteral("Open-loop DAC output voltage for the cooler, in volts (0-2.5 V).\n"
+                           "1.25 V commands zero TEC voltage. Applied only while tec_enable is\n"
+                           "on and PID control is off; otherwise it is stored for later.") } },
 
         // —— Debug ——
         { QStringLiteral("mock_mode"),
@@ -332,7 +342,7 @@ QStringList Hk16011Driver::enumerate()
     }
 
     // The SDK has no separate discovery call, so enumerate() opens the device
-    // and closes it again. That costs ~365 ms — almost all of it in the 36 UART
+    // and closes it again. That costs ~365 ms — almost all of it in the 38 UART
     // round trips HK16011_Open spends priming its parameter cache (LISTPARAMS
     // plus one GETINFO per parameter at 115200 baud) — and enumerate() runs on
     // every scan: at start-up and again on each "Scan Plugins" click, on the

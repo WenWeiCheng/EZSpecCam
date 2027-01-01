@@ -111,6 +111,8 @@ private slots:
     void test_parameter_blank_right();
     void test_parameter_tec_kp();
     void test_parameter_tec_set_temp();
+    void test_parameter_tec_pid_enable();
+    void test_parameter_tec_vcont();
     void test_parameter_adc_gain_r();
     void test_parameter_adc_offset_b();
     void test_parameter_mon_dwell_ms();
@@ -597,6 +599,53 @@ void TestHk16011Driver::test_parameter_tec_set_temp()
     QVERIFY2(!connectAndGetId().isEmpty(), "connect should succeed");
     REQUIRE_DRIVER_READY();
     roundTripParameter(QStringLiteral("tec_set_temp"), -10.2);
+}
+
+void TestHk16011Driver::test_parameter_tec_pid_enable()
+{
+    REQUIRE_HK16011();
+    QVERIFY2(!connectAndGetId().isEmpty(), "connect should succeed");
+    REQUIRE_DRIVER_READY();
+
+    const ParameterDefinition def = m_driver->parameter(QStringLiteral("tec_pid_enable"));
+    QCOMPARE(def.type, ParameterType::Boolean);
+
+    // Toggle it and restore. Cut the TEC output first so the mode switch cannot
+    // disturb a live temperature loop, then put tec_enable back as it was.
+    const bool originalEnable = m_driver->parameterValue(QStringLiteral("tec_enable")).toBool();
+    if (originalEnable) {
+        QVERIFY2(m_driver->setParameter(QStringLiteral("tec_enable"), false),
+                 "tec_enable should accept false");
+        QVERIFY2(m_driver->commitParameters(), "tec_enable should commit");
+    }
+
+    const bool original = m_driver->parameterValue(QStringLiteral("tec_pid_enable")).toBool();
+    roundTripParameter(QStringLiteral("tec_pid_enable"), !original);
+
+    if (originalEnable) {
+        QVERIFY2(m_driver->setParameter(QStringLiteral("tec_enable"), true),
+                 "tec_enable should accept true");
+        QVERIFY2(m_driver->commitParameters(), "tec_enable should commit");
+    }
+}
+
+void TestHk16011Driver::test_parameter_tec_vcont()
+{
+    REQUIRE_HK16011();
+    QVERIFY2(!connectAndGetId().isEmpty(), "connect should succeed");
+    REQUIRE_DRIVER_READY();
+
+    const ParameterDefinition def = m_driver->parameter(QStringLiteral("tec_vcont"));
+    QCOMPARE(def.type, ParameterType::FloatRange);
+    QCOMPARE(def.constraint.minValue, 0.0);
+    QCOMPARE(def.constraint.maxValue, 2.5);
+    QCOMPARE(def.constraint.step, 0.001);
+    QVERIFY2(def.constraint.unit.contains(QStringLiteral("V")),
+             "tec_vcont should keep the firmware's V unit");
+
+    // 1.25 V commands zero TEC voltage, so the round-trip is safe even if the
+    // open-loop output happens to be active.
+    roundTripParameter(QStringLiteral("tec_vcont"), 1.25);
 }
 
 void TestHk16011Driver::test_parameter_adc_gain_r()
