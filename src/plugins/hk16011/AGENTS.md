@@ -194,8 +194,8 @@ EZSpecCam 漂移，与其让两份对不上，不如只留一份。`displayName`
 | Core | `exposure_time_us` `read_mode` `readout_rate_khz` |
 | Cooling | `tec_enable` `tec_set_temp` `sensor_temp` `environment_temp` `tec_voltage` `tec_current` |
 | Info | `camera_name` `driver_ready` |
-| Advanced | `adc_gain_r` `adc_gain_g` `adc_gain_b` `adc_offset_r` `adc_offset_g` `adc_offset_b` `tec_kp` `tec_ki` `tec_kd` `tec_pid_enable` `tec_vcont` `mon_dwell_ms` |
-| Debug | `mock_mode` `cdsclk_delay` `image_width` `image_height` `bevel_left` `bevel_top` `bevel_right` `bevel_bottom` `blank_left` `blank_right` `frame_capacity` `exception_flag` `exception_cnt` |
+| Advanced | `adc_gain_r` `adc_gain_g` `adc_gain_b` `adc_offset_r` `adc_offset_g` `adc_offset_b` `tec_kp` `tec_ki` `tec_kd` `mon_dwell_ms` |
+| Debug | `mock_mode` `tec_pid_enable` `tec_vcont` `cdsclk_delay` `image_width` `image_height` `bevel_left` `bevel_top` `bevel_right` `bevel_bottom` `blank_left` `blank_right` `frame_capacity` `exception_flag` `exception_cnt` |
 
 **只读 ≠ Info。** `sensor_temp` 等四个遥测虽然只读，但归 `Cooling` —— 它们和
 `tec_set_temp` 是同一件事的设定端与读数端。归组看的是参数**拿来干什么**。
@@ -216,8 +216,8 @@ EZSpecCam 漂移，与其让两份对不上，不如只留一份。`displayName`
 （默认 1），后者是开环 DAC 输出电压（0–2.5 V，1.25 V 对应 Vtec = 0，默认 1.25 V）。
 `tec_pid_enable = 0` 时 `TecCtrl_Tick` 不再运行 PID，`tec_vcont` 直接驱动 DAC；
 仅当 `tec_enable = 1` 且 PID 关闭时才立即输出，否则只保存设定值。切换闭环/开环
-会复位 PID。两者都是 TEC 环路的调试/调参旋钮，和 `tec_kp/ki/kd` 一起归
-**`Advanced`**，不放进日常使用的 `Cooling`。
+会复位 PID。两者都是面向调试/排障的 TEC 环路旋钮，因此归 **`Debug`**：不放进
+日常使用的 `Cooling`，也不和 PID 调参 `tec_kp/ki/kd` 一起归 `Advanced`。
 
 ### isDynamic / isExtrinsic 与 parameterValue() 的实读
 

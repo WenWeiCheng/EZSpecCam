@@ -609,6 +609,7 @@ void TestHk16011Driver::test_parameter_tec_pid_enable()
 
     const ParameterDefinition def = m_driver->parameter(QStringLiteral("tec_pid_enable"));
     QCOMPARE(def.type, ParameterType::Boolean);
+    QCOMPARE(def.category, ParameterCategory::Debug);
 
     // Toggle it and restore. Cut the TEC output first so the mode switch cannot
     // disturb a live temperature loop, then put tec_enable back as it was.
@@ -637,6 +638,7 @@ void TestHk16011Driver::test_parameter_tec_vcont()
 
     const ParameterDefinition def = m_driver->parameter(QStringLiteral("tec_vcont"));
     QCOMPARE(def.type, ParameterType::FloatRange);
+    QCOMPARE(def.category, ParameterCategory::Debug);
     QCOMPARE(def.constraint.minValue, 0.0);
     QCOMPARE(def.constraint.maxValue, 2.5);
     QCOMPARE(def.constraint.step, 0.001);

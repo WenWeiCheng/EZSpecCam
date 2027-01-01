@@ -179,21 +179,20 @@ const QMap<QString, ParameterMetadata> &hk16011ParameterMetadata()
         { QStringLiteral("tec_kd"),
           { ParameterCategory::Advanced,
             QStringLiteral("Derivative term of the cooler PID loop.\nError is the temperature difference.") } },
-        { QStringLiteral("tec_pid_enable"),
-          { ParameterCategory::Advanced,
-            QStringLiteral("Enables the cooler's closed-loop PID control. When off, the TEC\n"
-                           "output follows tec_vcont directly (open loop). Switching modes\n"
-                           "resets the PID loop.") } },
-        { QStringLiteral("tec_vcont"),
-          { ParameterCategory::Advanced,
-            QStringLiteral("Open-loop DAC output voltage for the cooler, in volts (0-2.5 V).\n"
-                           "1.25 V commands zero TEC voltage. Applied only while tec_enable is\n"
-                           "on and PID control is off; otherwise it is stored for later.") } },
-
         // —— Debug ——
         { QStringLiteral("mock_mode"),
           { ParameterCategory::Debug,
             QStringLiteral("Replaces the sensor with a synthetic test pattern. For bench") } },
+        { QStringLiteral("tec_pid_enable"),
+          { ParameterCategory::Debug,
+            QStringLiteral("Enables the cooler's closed-loop PID control. When off, the TEC\n"
+                           "output follows tec_vcont directly (open loop). Switching modes\n"
+                           "resets the PID loop.") } },
+        { QStringLiteral("tec_vcont"),
+          { ParameterCategory::Debug,
+            QStringLiteral("Open-loop DAC output voltage for the cooler, in volts (0-2.5 V).\n"
+                           "1.25 V commands zero TEC voltage. Applied only while tec_enable is\n"
+                           "on and PID control is off; otherwise it is stored for later.") } },
         { QStringLiteral("cdsclk_delay"),
           { ParameterCategory::Debug,
             QStringLiteral("Extra delay before correlated double sampling,\n"
